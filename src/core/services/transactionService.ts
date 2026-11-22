@@ -6,9 +6,15 @@ import type {
   TransactionRepository,
 } from '@/core/repositories/transactionRepository'
 import { generateId } from '@/shared/utils/id'
+import { findPossibleDuplicates, type DuplicateCandidate } from './duplicateDetection'
 import type { AuditAction, Transaction, TransactionSource, TransactionType } from '@/types/finance'
 
-import { FinancialProfileNotSetError, RecordNotFoundError, ValidationError } from './errors'
+import {
+  FinancialProfileNotSetError,
+  RecordNotFoundError,
+  TransactionBeforeOpeningDateError,
+  ValidationError,
+} from './errors'
 import type { ServiceOptions, TransactionRunner } from './types'
 import {
   assertPositiveAmount,
@@ -87,8 +93,12 @@ export class TransactionService {
     const now = this.now()
 
     return this.runInTransaction(async () => {
-      if ((await this.profiles.get()) === undefined) {
+      const profile = await this.profiles.get()
+      if (profile === undefined) {
         throw new FinancialProfileNotSetError()
+      }
+      if (transactionDate.getTime() < profile.openingBalanceDate.getTime()) {
+        throw new TransactionBeforeOpeningDateError()
       }
       await this.assertCategoryUsable(categoryId, type)
 
@@ -118,6 +128,15 @@ export class TransactionService {
   /** Terbaru di atas. Default hanya transaksi aktif. */
   listTransactions(options: ListTransactionsOptions = {}): Promise<Transaction[]> {
     return this.transactions.list(options)
+  }
+
+  /**
+   * Transaksi aktif yang mirip dengan `candidate` (nominal dan jenis sama, waktu berdekatan
+   * atau nama mirip). Hanya untuk PERINGATAN: tidak pernah menolak penyimpanan.
+   */
+  async findPossibleDuplicates(candidate: DuplicateCandidate): Promise<Transaction[]> {
+    const active = await this.transactions.list({ includeDeleted: false })
+    return findPossibleDuplicates(candidate, active)
   }
 
   /**
@@ -173,6 +192,15 @@ export class TransactionService {
       }
 
       if (Object.keys(after).length === 0) return existing
+
+      // Aturan yang sama dengan pembuatan, hanya jika tanggal diubah: transaksi lama yang
+      // kebetulan berada sebelum tanggal mulai tetap dapat diedit bagian lainnya.
+      if ('transactionDate' in after) {
+        const profile = await this.profiles.get()
+        if (profile && next.transactionDate.getTime() < profile.openingBalanceDate.getTime()) {
+          throw new TransactionBeforeOpeningDateError()
+        }
+      }
 
       if ('categoryId' in after || 'type' in after) {
         await this.assertCategoryUsable(next.categoryId, next.type)

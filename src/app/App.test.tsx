@@ -2,8 +2,14 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useUiStore } from '@/stores/uiStore'
+import { closeTestDatabases, createFinanceTestContext } from '@/test/testDatabase'
 
 import { App } from './App'
+
+/** Merender App dengan service berbasis database uji (bukan IndexedDB peramban). */
+function renderApp() {
+  return render(<App services={createFinanceTestContext().services} />)
+}
 
 function getGlobalNav() {
   return screen.getByRole('navigation', { name: 'Navigasi utama' })
@@ -34,12 +40,13 @@ describe('App shell', () => {
     useUiStore.setState({ activeFace: 0 })
   })
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.useRealTimers()
+    await closeTestDatabases()
   })
 
   it('menampilkan tiga item navigasi global dan berpindah wajah lewat tap', () => {
-    render(<App />)
+    renderApp()
 
     const nav = getGlobalNav()
     expect(within(nav).getByRole('button', { name: 'Keuangan' })).toBeInTheDocument()
@@ -56,7 +63,7 @@ describe('App shell', () => {
   })
 
   it('menampilkan navigasi bawah hanya pada wajah Keuangan', () => {
-    render(<App />)
+    renderApp()
 
     expect(screen.getByRole('navigation', { name: 'Navigasi Keuangan' })).toBeInTheDocument()
 
@@ -68,7 +75,7 @@ describe('App shell', () => {
   })
 
   it('mengganti panel internal Keuangan lewat navigasi bawah', () => {
-    render(<App />)
+    renderApp()
 
     const bottomNav = screen.getByRole('navigation', { name: 'Navigasi Keuangan' })
 
@@ -83,7 +90,7 @@ describe('App shell', () => {
   it('menampilkan sapaan, menciut setelah ±3 detik, lalu mengembang lagi saat wajah berganti', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 
-    render(<App />)
+    renderApp()
 
     const header = screen.getByTestId('adaptive-header')
     expect(header).toHaveAttribute('data-expanded', 'true')
@@ -99,7 +106,7 @@ describe('App shell', () => {
   })
 
   it('berpindah wajah dengan swipe horizontal kiri dan kanan', () => {
-    render(<App />)
+    renderApp()
 
     const pager = screen.getByTestId('face-pager')
 
@@ -111,7 +118,7 @@ describe('App shell', () => {
   })
 
   it('tidak berpindah wajah saat geser vertikal', () => {
-    render(<App />)
+    renderApp()
 
     const pager = screen.getByTestId('face-pager')
 
@@ -121,7 +128,7 @@ describe('App shell', () => {
   })
 
   it('mempertahankan posisi scroll wajah Keuangan saat berpindah wajah', () => {
-    render(<App />)
+    renderApp()
 
     const scrollContainer = screen.getByTestId('face-scroll-finance')
     scrollContainer.scrollTop = 140
@@ -135,7 +142,7 @@ describe('App shell', () => {
   })
 
   it('mendukung navigasi wajah dengan tombol panah saat fokus di dalam shell', () => {
-    render(<App />)
+    renderApp()
 
     const financeButton = within(getGlobalNav()).getByRole('button', { name: 'Keuangan' })
     financeButton.focus()

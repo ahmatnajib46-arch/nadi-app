@@ -5,11 +5,33 @@ import { FinancialProfileRepository } from '@/core/repositories/financialProfile
 import { TransactionRepository } from '@/core/repositories/transactionRepository'
 
 import { BalanceService } from './balanceService'
+import { CategoryService } from './categoryService'
 import { FinancialProfileService } from './financialProfileService'
 import { TransactionService } from './transactionService'
 import type { ServiceOptions } from './types'
 
-export { BalanceService, computeBalance, type BalanceSummary } from './balanceService'
+export {
+  BalanceService,
+  computeBalance,
+  computePeriodSummary,
+  type BalanceSummary,
+  type PeriodRange,
+  type PeriodSummary,
+} from './balanceService'
+export { CategoryService, type ListCategoriesOptions } from './categoryService'
+export {
+  areNamesSimilar,
+  findPossibleDuplicates,
+  type DuplicateCandidate,
+} from './duplicateDetection'
+export {
+  parseTransactionText,
+  suggestCategory,
+  type CategorySource,
+  type ParseContext,
+  type ParsedTransaction,
+  type ParseIssue,
+} from './transactionParser'
 export * from './errors'
 export { FinancialProfileService, type SaveOpeningBalanceInput } from './financialProfileService'
 export {
@@ -22,6 +44,7 @@ export type FinanceServices = {
   profile: FinancialProfileService
   transactions: TransactionService
   balance: BalanceService
+  categories: CategoryService
 }
 
 /**
@@ -49,5 +72,6 @@ export function createFinanceServices(
       ...options,
     }),
     balance: new BalanceService({ profiles, transactions }),
+    categories: new CategoryService({ categories }),
   }
 }

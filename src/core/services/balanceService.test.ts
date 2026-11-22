@@ -4,7 +4,7 @@ import type { FinancialProfile, Transaction } from '@/types/finance'
 import { closeTestDatabases, createFinanceTestContext, findCategory } from '@/test/testDatabase'
 
 import { computeBalance } from './balanceService'
-import { FinancialProfileNotSetError } from './errors'
+import { FinancialProfileNotSetError, TransactionBeforeOpeningDateError } from './errors'
 
 afterEach(async () => {
   await closeTestDatabases()
@@ -105,8 +105,26 @@ describe('BalanceService', () => {
 
   it('transaksi sebelum tanggal mulai pencatatan tidak dihitung', async () => {
     const { services, income, expense } = await setup(1_000_000)
-    await income(9_000_000, new Date(2026, 0, 9, 23, 59))
-    await expense(500_000, new Date(2026, 0, 1))
+    await income(9_000_000)
+    await expense(500_000)
+    expect((await services.balance.getBalance()).currentBalance).toBe(9_500_000)
+
+    // Tanggal mulai dipindah ke setelah kedua transaksi (terkonfirmasi): keduanya tidak dihitung.
+    await services.profile.saveOpeningBalance({
+      amount: 1_000_000,
+      date: new Date(2026, 0, 13),
+      confirmChange: true,
+    })
+
+    expect((await services.balance.getBalance()).currentBalance).toBe(1_000_000)
+  })
+
+  it('service menolak membuat transaksi sebelum tanggal mulai sehingga tidak pernah dihitung', async () => {
+    const { services, income } = await setup(1_000_000)
+
+    await expect(income(9_000_000, new Date(2026, 0, 9, 23, 59))).rejects.toBeInstanceOf(
+      TransactionBeforeOpeningDateError,
+    )
 
     expect((await services.balance.getBalance()).currentBalance).toBe(1_000_000)
   })
@@ -121,15 +139,21 @@ describe('BalanceService', () => {
 
   it('mengubah tanggal mulai (terkonfirmasi) menghitung ulang transaksi yang masuk', async () => {
     const { services, income } = await setup(1_000_000)
-    await income(200_000, new Date(2026, 0, 8, 9))
+    await income(200_000)
+    expect((await services.balance.getBalance()).currentBalance).toBe(1_200_000)
+
+    await services.profile.saveOpeningBalance({
+      amount: 1_000_000,
+      date: new Date(2026, 0, 13),
+      confirmChange: true,
+    })
     expect((await services.balance.getBalance()).currentBalance).toBe(1_000_000)
 
     await services.profile.saveOpeningBalance({
       amount: 1_000_000,
-      date: new Date(2026, 0, 5),
+      date: new Date(2026, 0, 10),
       confirmChange: true,
     })
-
     expect((await services.balance.getBalance()).currentBalance).toBe(1_200_000)
   })
 })
@@ -190,17 +214,37 @@ describe('Batas tanggal saldo awal menurut timezone tersimpan', () => {
         categoryId: food.id,
         transactionDate: new Date(instant),
       })
-    return { ...context, spend }
+    // Data yang sudah ada sebelum tanggal mulai (service kini menolak membuatnya).
+    const legacySpend = (instant: string) =>
+      context.db.transactions.add({
+        id: crypto.randomUUID(),
+        name: 'Data lama',
+        amount: 100_000,
+        type: 'expense',
+        categoryId: food.id,
+        transactionDate: new Date(instant),
+        source: 'manual',
+        createdAt: new Date(instant),
+        updatedAt: new Date(instant),
+      })
+    return { ...context, spend, legacySpend }
   }
 
   it('Asia/Jakarta: batas tepat pada 00:00 WIB (17:00Z hari sebelumnya)', async () => {
     // Tanggal mulai 11 Jan 2026 WIB → batas 2026-01-10T17:00:00Z.
-    const { services, spend } = await setupInZone('Asia/Jakarta', new Date('2026-01-10T20:00:00Z'))
+    const { services, spend, legacySpend } = await setupInZone(
+      'Asia/Jakarta',
+      new Date('2026-01-10T20:00:00Z'),
+    )
     expect((await services.profile.getProfile())?.openingBalanceDate).toEqual(
       new Date('2026-01-10T17:00:00Z'),
     )
 
-    await spend('2026-01-10T16:59:59.999Z') // 23:59:59.999 WIB tanggal 10 → tidak dihitung
+    // 23:59:59.999 WIB tanggal 10: ditolak service, dan jika sudah ada tetap tidak dihitung.
+    await expect(spend('2026-01-10T16:59:59.999Z')).rejects.toBeInstanceOf(
+      TransactionBeforeOpeningDateError,
+    )
+    await legacySpend('2026-01-10T16:59:59.999Z')
     expect((await services.balance.getBalance()).currentBalance).toBe(1_000_000)
 
     await spend('2026-01-10T17:00:00.000Z') // 00:00:00 WIB tanggal 11 → dihitung
@@ -209,7 +253,7 @@ describe('Batas tanggal saldo awal menurut timezone tersimpan', () => {
 
   it('America/New_York: batas mengikuti EST/EDT, bukan offset tetap', async () => {
     // Tanggal mulai 9 Mar 2026 (setelah DST dimulai) → 00:00 EDT = 04:00Z.
-    const { services, spend } = await setupInZone(
+    const { services, spend, legacySpend } = await setupInZone(
       'America/New_York',
       new Date('2026-03-09T15:00:00Z'),
     )
@@ -217,7 +261,11 @@ describe('Batas tanggal saldo awal menurut timezone tersimpan', () => {
       new Date('2026-03-09T04:00:00Z'),
     )
 
-    await spend('2026-03-09T03:59:59Z') // 23:59:59 EDT tanggal 8 → tidak dihitung
+    // 23:59:59 EDT tanggal 8: ditolak service, dan jika sudah ada tidak dihitung.
+    await expect(spend('2026-03-09T03:59:59Z')).rejects.toBeInstanceOf(
+      TransactionBeforeOpeningDateError,
+    )
+    await legacySpend('2026-03-09T03:59:59Z')
     await spend('2026-03-09T04:00:00Z') // 00:00 EDT tanggal 9 → dihitung
     expect((await services.balance.getBalance()).currentBalance).toBe(900_000)
   })

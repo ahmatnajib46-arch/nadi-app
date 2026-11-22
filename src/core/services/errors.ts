@@ -13,6 +13,18 @@ export class ValidationError extends Error {
 }
 
 /**
+ * Tanggal transaksi lebih awal dari tanggal mulai pencatatan (PRD 5.2: transaksi sebelum
+ * tanggal mulai tidak masuk perhitungan saldo, sehingga tidak boleh dicatat).
+ * Turunan `ValidationError` dengan field `transactionDate`.
+ */
+export class TransactionBeforeOpeningDateError extends ValidationError {
+  constructor() {
+    super('Tanggal transaksi tidak boleh sebelum tanggal mulai pencatatan.', 'transactionDate')
+    this.name = 'TransactionBeforeOpeningDateError'
+  }
+}
+
+/**
  * Catatan: sengaja TIDAK bernama `NotFoundError`. Dexie memetakan error ber-`name`
  * seperti itu (nama DOMException IndexedDB) menjadi `DexieError`, sehingga error domain
  * yang dilempar di dalam transaksi akan terbungkus dan tidak bisa dikenali pemanggil.
