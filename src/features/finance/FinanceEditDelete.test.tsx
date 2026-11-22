@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from '@/app/App'
 import { createFinanceServices, TrashExpiredError } from '@/core/services'
-import { getDeviceTimeZone, zonedTimeToInstant } from '@/shared/utils/timezone'
+import { getDeviceTimeZone, toDateInputValue, zonedTimeToInstant } from '@/shared/utils/timezone'
 import { useUiStore } from '@/stores/uiStore'
+import { showHistoryMonth } from '@/test/historyPeriod'
 import { closeTestDatabases, createFinanceTestContext, findCategory } from '@/test/testDatabase'
 
 import { GENERIC_SAVE_ERROR } from './lib/errors'
@@ -56,15 +57,17 @@ function renderApp(context: Context) {
 const balance = () => screen.getByTestId('current-balance')
 const detailDialog = () => screen.getByRole('dialog', { name: 'Detail transaksi' })
 const editDialog = () => screen.getByRole('dialog', { name: 'Edit transaksi' })
+const thisMonth = toDateInputValue(new Date(), deviceZone).slice(0, 7)
 const financeNav = () => screen.getByRole('navigation', { name: 'Navigasi Keuangan' })
 
-async function openHistory(user: User) {
+async function openHistory(user: User, month = '2026-01') {
   await screen.findByTestId('current-balance')
   await user.click(within(financeNav()).getByRole('button', { name: 'Keuangan' }))
+  showHistoryMonth(month)
 }
 
-async function openDetailFromHistory(user: User, name: RegExp | string) {
-  await openHistory(user)
+async function openDetailFromHistory(user: User, name: RegExp | string, month?: string) {
+  await openHistory(user, month)
   await user.click(screen.getByRole('button', { name }))
   return detailDialog()
 }
@@ -75,8 +78,8 @@ async function openEdit(user: User, name: RegExp | string = /Kopi/) {
   return editDialog()
 }
 
-async function deleteViaUi(user: User, name: RegExp | string = /Kopi/) {
-  await openDetailFromHistory(user, name)
+async function deleteViaUi(user: User, name: RegExp | string = /Kopi/, month?: string) {
+  await openDetailFromHistory(user, name, month)
   await user.click(within(detailDialog()).getByRole('button', { name: 'Hapus' }))
   await user.click(
     within(screen.getByRole('dialog', { name: 'Hapus transaksi?' })).getByRole('button', {
@@ -166,7 +169,7 @@ describe('Detail transaksi (bottom sheet)', () => {
     })
     renderApp(context)
 
-    const dialog = within(await openDetailFromHistory(user, /Data lama/))
+    const dialog = within(await openDetailFromHistory(user, /Data lama/, '2025-12'))
 
     expect(dialog.getByText(/tidak dihitung ke saldo/)).toBeInTheDocument()
   })
@@ -259,7 +262,7 @@ describe('Edit transaksi', () => {
     await screen.findByTestId('current-balance')
     expect(screen.getByTestId('month-expense')).toHaveTextContent('Rp50.000')
 
-    await openHistory(user)
+    await openHistory(user, thisMonth)
     await user.click(screen.getByRole('button', { name: /Makan hari ini/ }))
     await user.click(within(detailDialog()).getByRole('button', { name: 'Edit' }))
     const dialog = within(editDialog())
@@ -435,7 +438,7 @@ describe('Edit transaksi', () => {
     })
     await context.db.categories.update(transport.id, { isActive: false })
     renderApp(context)
-    await openHistory(user)
+    await openHistory(user, '2025-12')
     await user.click(screen.getByRole('button', { name: /Data lama/ }))
     await user.click(within(detailDialog()).getByRole('button', { name: 'Edit' }))
     const dialog = within(editDialog())
@@ -525,7 +528,7 @@ describe('Hapus transaksi (soft delete)', () => {
       within(screen.getByRole('region', { name: 'Transaksi terbaru' })).getByText('Makan hari ini'),
     ).toBeInTheDocument()
 
-    await deleteViaUi(user, /Makan hari ini/)
+    await deleteViaUi(user, /Makan hari ini/, thisMonth)
     await user.click(within(financeNav()).getByRole('button', { name: 'Beranda' }))
 
     expect(screen.getByTestId('month-expense')).toHaveTextContent('Rp0')
@@ -620,6 +623,7 @@ describe('Sampah dan pulihkan transaksi', () => {
     await user.click(within(financeNav()).getByRole('button', { name: 'Beranda' }))
     expect(balance()).toHaveTextContent('Rp6.000.000')
     await user.click(within(financeNav()).getByRole('button', { name: 'Keuangan' }))
+    showHistoryMonth()
     await openTrash(user)
 
     await user.click(screen.getByRole('button', { name: 'Pulihkan Kopi' }))
@@ -651,7 +655,7 @@ describe('Sampah dan pulihkan transaksi', () => {
       transactionDate: new Date(),
     })
     renderApp(context)
-    await deleteViaUi(user, /Makan hari ini/)
+    await deleteViaUi(user, /Makan hari ini/, thisMonth)
     await openTrash(user)
 
     await user.click(screen.getByRole('button', { name: 'Pulihkan Makan hari ini' }))
@@ -779,6 +783,7 @@ describe('Konsistensi dan persistensi', () => {
 
     // Hapus
     await user.click(within(financeNav()).getByRole('button', { name: 'Keuangan' }))
+    showHistoryMonth()
     await user.click(screen.getByRole('button', { name: /Kopi/ }))
     await user.click(within(detailDialog()).getByRole('button', { name: 'Hapus' }))
     await user.click(screen.getByRole('button', { name: 'Ya, hapus' }))
@@ -791,6 +796,7 @@ describe('Konsistensi dan persistensi', () => {
     const second = render(<App services={createFinanceServices(context.db)} />)
     expect(await screen.findByTestId('current-balance')).toHaveTextContent('Rp6.000.000')
     await user.click(within(financeNav()).getByRole('button', { name: 'Keuangan' }))
+    showHistoryMonth()
     await openTrash(user)
     expect(screen.getByText('Kopi')).toBeInTheDocument()
 

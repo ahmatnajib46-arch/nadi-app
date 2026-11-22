@@ -17,6 +17,7 @@ export type IconName =
   | 'chevron-left'
   | 'chevron-right'
   | 'sparkles'
+  | 'search'
 
 export type FaceMeta = {
   id: FaceId

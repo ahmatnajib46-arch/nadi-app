@@ -7,6 +7,7 @@ import { App } from '@/app/App'
 import { TRASH_RETENTION_MS } from '@/core/services'
 import { getDeviceTimeZone, zonedTimeToInstant } from '@/shared/utils/timezone'
 import { useUiStore } from '@/stores/uiStore'
+import { showHistoryMonth } from '@/test/historyPeriod'
 import { closeTestDatabases, createFinanceTestContext, findCategory } from '@/test/testDatabase'
 import type { Transaction } from '@/types/finance'
 
@@ -65,6 +66,7 @@ const fullDialog = () => screen.getByRole('dialog', { name: 'Detail lengkap' })
 async function openFullDetail(user: User, name: RegExp | string = /Kopi/) {
   await screen.findByTestId('current-balance')
   await user.click(within(financeNav()).getByRole('button', { name: 'Keuangan' }))
+  showHistoryMonth()
   await user.click(screen.getByRole('button', { name }))
   await user.click(within(quickDialog()).getByRole('button', { name: 'Lihat Detail Lengkap' }))
   return fullDialog()
@@ -260,6 +262,7 @@ describe('Penghapusan permanen saat aplikasi aktif', () => {
   const openTrashTab = async (user: User) => {
     await screen.findByTestId('current-balance')
     await user.click(within(financeNav()).getByRole('button', { name: 'Keuangan' }))
+    showHistoryMonth()
     await user.click(screen.getByRole('button', { name: /^Sampah/ }))
   }
 

@@ -25,6 +25,16 @@ export {
   type DuplicateCandidate,
 } from './duplicateDetection'
 export {
+  filterTransactions,
+  resolvePeriodBounds,
+  shiftMonth,
+  shouldShowOpeningBalance,
+  summarizeHistoryPeriod,
+  switchPeriodKind,
+  type HistoryFilter,
+  type HistoryPeriod,
+} from './historyFilter'
+export {
   parseTransactionText,
   suggestCategory,
   type CategorySource,

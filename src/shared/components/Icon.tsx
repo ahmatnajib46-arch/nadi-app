@@ -43,6 +43,12 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
   ),
   'chevron-left': <path d="m15 18-6-6 6-6" />,
   'chevron-right': <path d="m9 18 6-6-6-6" />,
+  search: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </>
+  ),
   sparkles: (
     <>
       <path d="M12 3v4M12 17v4M3 12h4M17 12h4" />

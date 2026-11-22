@@ -10,6 +10,7 @@ import {
 } from '@/core/services'
 import { getDeviceTimeZone, toDateInputValue, zonedTimeToInstant } from '@/shared/utils/timezone'
 import { useUiStore } from '@/stores/uiStore'
+import { showHistoryMonth } from '@/test/historyPeriod'
 import { closeTestDatabases, createFinanceTestContext, findCategory } from '@/test/testDatabase'
 
 import { GENERIC_SAVE_ERROR } from './lib/errors'
@@ -88,6 +89,7 @@ describe('Setup saldo awal (first-run)', () => {
     await screen.findByRole('heading', { name: 'Atur saldo awal' })
 
     await user.click(within(financeNav()).getByRole('button', { name: 'Keuangan' }))
+    showHistoryMonth()
 
     expect(screen.getByRole('heading', { name: 'Atur saldo awal' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Catat/ })).not.toBeInTheDocument()
@@ -558,6 +560,7 @@ describe('Riwayat transaksi', () => {
   async function openHistory(user: ReturnType<typeof userEvent.setup>) {
     await screen.findByTestId('current-balance')
     await user.click(within(financeNav()).getByRole('button', { name: 'Keuangan' }))
+    showHistoryMonth()
   }
 
   it('mengelompokkan per tanggal dengan terbaru di atas, lengkap dengan jumlah transaksi', async () => {
@@ -628,6 +631,7 @@ describe('Riwayat transaksi', () => {
     await screen.findByTestId('current-balance')
 
     await user.click(screen.getByRole('button', { name: 'Lihat Semua' }))
+    showHistoryMonth()
 
     expect(screen.getByRole('heading', { name: 'Keuangan' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Sabtu, 10 Januari 2026' })).toBeInTheDocument()

@@ -26,6 +26,7 @@ export type HistoryGroup = {
 export function buildHistoryGroups(
   transactions: readonly Transaction[],
   profile: FinancialProfile,
+  includeOpening = true,
 ): HistoryGroup[] {
   const startsAt = profile.openingBalanceDate.getTime()
   const groups = new Map<string, HistoryGroup>()
@@ -56,11 +57,13 @@ export function buildHistoryGroups(
     group.transactionCount += 1
   }
 
-  groupFor(profile.openingBalanceDate).items.push({
-    kind: 'opening',
-    amount: profile.openingBalance,
-    date: profile.openingBalanceDate,
-  })
+  if (includeOpening) {
+    groupFor(profile.openingBalanceDate).items.push({
+      kind: 'opening',
+      amount: profile.openingBalance,
+      date: profile.openingBalanceDate,
+    })
+  }
 
   return [...groups.values()].sort((a, b) => (a.key < b.key ? 1 : a.key > b.key ? -1 : 0))
 }

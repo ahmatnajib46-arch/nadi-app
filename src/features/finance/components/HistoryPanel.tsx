@@ -1,13 +1,23 @@
 import { useMemo, useState } from 'react'
 
+import {
+  filterTransactions,
+  resolvePeriodBounds,
+  shouldShowOpeningBalance,
+  summarizeHistoryPeriod,
+  type HistoryFilter,
+} from '@/core/services'
 import { formatRupiah } from '@/shared/utils/currency'
 import { formatLongDate, formatShortDate, formatTime } from '@/shared/utils/dateFormat'
 import { cn } from '@/shared/utils/cn'
+import { toDateInputValue } from '@/shared/utils/timezone'
 import type { Transaction } from '@/types/finance'
 
 import { buildHistoryGroups } from '../lib/history'
 import type { ActionResult, FinanceData } from '../state/financeContext'
 import { PRIMARY_BUTTON_CLASS } from './FormField'
+import { HistoryFilterBar } from './HistoryFilterBar'
+import { HistorySummary } from './HistorySummary'
 import { TransactionRow } from './TransactionRow'
 import { TrashPanel } from './TrashPanel'
 
@@ -25,12 +35,31 @@ type HistoryPanelProps = {
  */
 export function HistoryPanel({ data, onRecord, onSelect, onRestore }: HistoryPanelProps) {
   const { profile, transactions, categories } = data
-  const groups = useMemo(() => buildHistoryGroups(transactions, profile), [transactions, profile])
+  const zone = profile.timezone
+  const [filter, setFilter] = useState<HistoryFilter>(() => ({
+    period: { kind: 'month', month: toDateInputValue(new Date(), zone).slice(0, 7) },
+    type: 'all',
+    categoryId: 'all',
+    query: '',
+  }))
+  // Tanpa transaksi tidak ada yang disaring: tampilan kosong + Saldo Awal tetap seperti semula.
+  const hasTransactions = transactions.length > 0
+  const periodValid = resolvePeriodBounds(filter.period, zone) !== null
+  const hasCriteria =
+    filter.query.trim() !== '' || filter.type !== 'all' || filter.categoryId !== 'all'
+  const summary = useMemo(
+    () => summarizeHistoryPeriod(profile, transactions, filter.period),
+    [profile, transactions, filter.period],
+  )
+  const groups = useMemo(() => {
+    if (!hasTransactions) return buildHistoryGroups(transactions, profile)
+    const visible = filterTransactions(transactions, filter, categories, zone)
+    return buildHistoryGroups(visible, profile, shouldShowOpeningBalance(profile, filter))
+  }, [hasTransactions, transactions, profile, filter, categories, zone])
   const categoryById = useMemo(
     () => new Map(categories.map((category) => [category.id, category])),
     [categories],
   )
-  const zone = profile.timezone
   const [view, setView] = useState<'history' | 'trash'>('history')
   const trashCount = data.trash.filter((item) => item.isRestorable).length
   const views = [
@@ -60,6 +89,34 @@ export function HistoryPanel({ data, onRecord, onSelect, onRestore }: HistoryPan
       </div>
 
       {view === 'trash' ? <TrashPanel data={data} onRestore={onRestore} /> : null}
+
+      {view === 'history' && hasTransactions ? (
+        <HistoryFilterBar
+          filter={filter}
+          categories={categories}
+          periodError={
+            periodValid
+              ? null
+              : 'Pilih tanggal mulai dan akhir yang valid; tanggal mulai tidak boleh setelah tanggal akhir.'
+          }
+          onChange={setFilter}
+        />
+      ) : null}
+
+      {view === 'history' && hasTransactions && summary ? (
+        <HistorySummary summary={summary} />
+      ) : null}
+
+      {view === 'history' && hasTransactions && periodValid && groups.length === 0 ? (
+        <section className="rounded-card border border-soft-white/10 bg-charcoal/60 p-5 shadow-card">
+          <h3 className="text-base font-semibold text-soft-white">Transaksi tidak ditemukan</h3>
+          <p className="mt-1.5 text-sm leading-relaxed text-muted-sage">
+            {hasCriteria
+              ? 'Tidak ada transaksi yang cocok dengan pencarian atau filter pada periode ini.'
+              : 'Belum ada transaksi pada periode ini.'}
+          </p>
+        </section>
+      ) : null}
 
       {view === 'history' && transactions.length === 0 ? (
         <section className="rounded-card border border-soft-white/10 bg-charcoal/60 p-5 shadow-card">
