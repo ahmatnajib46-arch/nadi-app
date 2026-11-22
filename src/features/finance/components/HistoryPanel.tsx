@@ -1,23 +1,29 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 
 import { formatRupiah } from '@/shared/utils/currency'
 import { formatLongDate, formatShortDate, formatTime } from '@/shared/utils/dateFormat'
+import { cn } from '@/shared/utils/cn'
+import type { Transaction } from '@/types/finance'
 
 import { buildHistoryGroups } from '../lib/history'
-import type { FinanceData } from '../state/financeContext'
+import type { ActionResult, FinanceData } from '../state/financeContext'
 import { PRIMARY_BUTTON_CLASS } from './FormField'
 import { TransactionRow } from './TransactionRow'
+import { TrashPanel } from './TrashPanel'
 
 type HistoryPanelProps = {
   data: FinanceData
   onRecord: () => void
+  /** Menekan transaksi membuka detail (edit/hapus). */
+  onSelect: (transaction: Transaction) => void
+  onRestore: (id: string) => Promise<ActionResult>
 }
 
 /**
  * Riwayat transaksi (PRD 6): dikelompokkan per tanggal, terbaru di atas. Saldo Awal tampil
  * sebagai entri khusus pada tanggal mulai, bukan sebagai pemasukan.
  */
-export function HistoryPanel({ data, onRecord }: HistoryPanelProps) {
+export function HistoryPanel({ data, onRecord, onSelect, onRestore }: HistoryPanelProps) {
   const { profile, transactions, categories } = data
   const groups = useMemo(() => buildHistoryGroups(transactions, profile), [transactions, profile])
   const categoryById = useMemo(
@@ -25,10 +31,37 @@ export function HistoryPanel({ data, onRecord }: HistoryPanelProps) {
     [categories],
   )
   const zone = profile.timezone
+  const [view, setView] = useState<'history' | 'trash'>('history')
+  const trashCount = data.trash.filter((item) => item.isRestorable).length
+  const views = [
+    { id: 'history', label: 'Riwayat' },
+    { id: 'trash', label: trashCount > 0 ? `Sampah (${trashCount})` : 'Sampah' },
+  ] as const
 
   return (
     <div className="flex flex-col gap-4">
-      {transactions.length === 0 ? (
+      <div role="group" aria-label="Tampilan riwayat" className="grid grid-cols-2 gap-2">
+        {views.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            aria-pressed={view === option.id}
+            onClick={() => setView(option.id)}
+            className={cn(
+              'rounded-pill border px-4 py-2 text-sm font-medium transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-soft-mint',
+              view === option.id
+                ? 'border-soft-mint/60 bg-soft-mint/15 text-soft-mint'
+                : 'border-soft-white/15 text-muted-sage',
+            )}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+
+      {view === 'trash' ? <TrashPanel data={data} onRestore={onRestore} /> : null}
+
+      {view === 'history' && transactions.length === 0 ? (
         <section className="rounded-card border border-soft-white/10 bg-charcoal/60 p-5 shadow-card">
           <h3 className="text-base font-semibold text-soft-white">Belum ada transaksi</h3>
           <p className="mt-1.5 text-sm leading-relaxed text-muted-sage">
@@ -41,7 +74,7 @@ export function HistoryPanel({ data, onRecord }: HistoryPanelProps) {
         </section>
       ) : null}
 
-      {groups.map((group) => {
+      {(view === 'history' ? groups : []).map((group) => {
         const headingId = `history-${group.key}`
 
         return (
@@ -63,6 +96,7 @@ export function HistoryPanel({ data, onRecord }: HistoryPanelProps) {
                     category={categoryById.get(item.transaction.categoryId)}
                     meta={formatTime(item.transaction.transactionDate, zone)}
                     counted={item.counted}
+                    onSelect={() => onSelect(item.transaction)}
                   />
                 ) : (
                   <li key="opening" className="flex items-center gap-3 py-3">

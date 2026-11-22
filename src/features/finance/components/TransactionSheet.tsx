@@ -44,6 +44,11 @@ type TransactionSheetProps = {
   }) => Promise<ActionResult>
   /** Memeriksa transaksi yang mirip (peringatan saja, tidak pernah menolak). */
   findDuplicates: (candidate: DuplicateCandidate) => Promise<Transaction[]>
+  /**
+   * Mode edit (PRD 7.3): form manual yang sama dengan data awal terisi dan tombol
+   * "Simpan Perubahan". `onSubmit` harus memperbarui transaksi yang sama.
+   */
+  editing?: Transaction
   onClose: () => void
 }
 
@@ -73,6 +78,7 @@ export function TransactionSheet({
   categories,
   onSubmit,
   findDuplicates,
+  editing,
   onClose,
 }: TransactionSheetProps) {
   const titleId = useId()
@@ -84,15 +90,19 @@ export function TransactionSheet({
   const zone = profile.timezone
 
   const now = useMemo(() => new Date(), [])
-  const [mode, setMode] = useState<Mode>('natural')
+  const isEditing = editing !== undefined
+  // Nilai awal tanggal/jam pada edit; bila tidak diubah, instan aslinya dipertahankan persis.
+  const initialDateValue = toDateInputValue(editing?.transactionDate ?? now, zone)
+  const initialTimeValue = toTimeInputValue(editing?.transactionDate ?? now, zone)
+  const [mode, setMode] = useState<Mode>(isEditing ? 'manual' : 'natural')
   const [nlText, setNlText] = useState('')
-  const [type, setType] = useState<TransactionType | null>(null)
-  const [name, setName] = useState('')
-  const [amountDigits, setAmountDigits] = useState('')
-  const [categoryId, setCategoryId] = useState('')
-  const [dateValue, setDateValue] = useState(() => toDateInputValue(now, zone))
-  const [timeValue, setTimeValue] = useState(() => toTimeInputValue(now, zone))
-  const [notes, setNotes] = useState('')
+  const [type, setType] = useState<TransactionType | null>(editing?.type ?? null)
+  const [name, setName] = useState(editing?.name ?? '')
+  const [amountDigits, setAmountDigits] = useState(editing ? String(editing.amount) : '')
+  const [categoryId, setCategoryId] = useState(editing?.categoryId ?? '')
+  const [dateValue, setDateValue] = useState(initialDateValue)
+  const [timeValue, setTimeValue] = useState(initialTimeValue)
+  const [notes, setNotes] = useState(editing?.notes ?? '')
   const [errors, setErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -105,8 +115,11 @@ export function TransactionSheet({
     () =>
       type === null
         ? []
-        : categories.filter((category) => category.type === type && category.isActive),
-    [categories, type],
+        : categories.filter(
+            (category) =>
+              category.type === type && (category.isActive || category.id === editing?.categoryId),
+          ),
+    [categories, type, editing?.categoryId],
   )
   const minDate = toDateInputValue(profile.openingBalanceDate, zone)
 
@@ -128,6 +141,8 @@ export function TransactionSheet({
   const calendarDate = parseDateInputValue(dateValue)
   const clock = parseTimeInputValue(timeValue)
   const candidate = useMemo<DuplicateCandidate | null>(() => {
+    // Edit memperbarui transaksi yang sama; transaksi itu sendiri bukan "duplikat".
+    if (isEditing) return null
     if (!type || !(amount > 0) || !Number.isSafeInteger(amount) || name.trim() === '') return null
     if (!calendarDate || !clock) return null
     return {
@@ -136,7 +151,7 @@ export function TransactionSheet({
       name: name.trim(),
       transactionDate: zonedTimeToInstant(calendarDate, clock.hour, clock.minute, zone),
     }
-  }, [type, amount, name, calendarDate, clock, zone])
+  }, [isEditing, type, amount, name, calendarDate, clock, zone])
   const candidateKey = candidate
     ? `${candidate.type}|${candidate.amount}|${candidate.name}|${candidate.transactionDate.getTime()}`
     : null
@@ -257,7 +272,13 @@ export function TransactionSheet({
     if (!clock) nextErrors.time = 'Isi jam transaksi yang valid.'
 
     let transactionDate: Date | null = null
-    if (calendarDate && clock) {
+    const dateUnchanged =
+      isEditing && dateValue === initialDateValue && timeValue === initialTimeValue
+    if (dateUnchanged && editing) {
+      // Tidak diubah: kirim instan asli (menjaga detik/milidetik) dan tidak memeriksa tanggal
+      // mulai, sama seperti service (transaksi lama sebelum tanggal mulai tetap dapat diedit).
+      transactionDate = editing.transactionDate
+    } else if (calendarDate && clock) {
       transactionDate = zonedTimeToInstant(calendarDate, clock.hour, clock.minute, zone)
       if (transactionDate.getTime() < profile.openingBalanceDate.getTime()) {
         nextErrors.date = `Tanggal tidak boleh sebelum tanggal mulai pencatatan (${formatShortDate(
@@ -280,7 +301,8 @@ export function TransactionSheet({
         type,
         categoryId,
         transactionDate,
-        ...(notes.trim() !== '' ? { notes: notes.trim() } : {}),
+        // Edit: catatan kosong menghapus catatan lama; pembuatan: catatan kosong tidak disimpan.
+        ...(isEditing || notes.trim() !== '' ? { notes: notes.trim() } : {}),
       })
 
       if (result.ok) {
@@ -332,7 +354,13 @@ export function TransactionSheet({
       ? `Kategori tidak dikenali, dipakai “${parsed.category?.name}”. Ubah jika perlu.`
       : null
 
-  const saveLabel = submitting ? 'Menyimpan…' : duplicates.length > 0 ? 'Tetap simpan' : 'Simpan'
+  const saveLabel = submitting
+    ? 'Menyimpan…'
+    : isEditing
+      ? 'Simpan Perubahan'
+      : duplicates.length > 0
+        ? 'Tetap simpan'
+        : 'Simpan'
 
   const renderFields = () => (
     <>
@@ -488,7 +516,7 @@ export function TransactionSheet({
       >
         <div className="flex items-start justify-between gap-3">
           <h3 id={titleId} className="text-lg font-semibold text-soft-white">
-            Catat transaksi
+            {isEditing ? 'Edit transaksi' : 'Catat transaksi'}
           </h3>
           <button
             type="button"
@@ -536,7 +564,7 @@ export function TransactionSheet({
                   Isi Manual
                 </button>
               </div>
-            ) : (
+            ) : isEditing ? null : (
               <button
                 type="button"
                 onClick={() => setMode('natural')}

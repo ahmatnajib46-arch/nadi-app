@@ -205,11 +205,7 @@ describe('Beranda dan pencatatan transaksi manual', () => {
     expect(screen.getByTestId('month-net')).toHaveTextContent('-Rp25.000')
     const latest = screen.getByRole('region', { name: 'Transaksi terbaru' })
     expect(within(latest).getByText('Kopi')).toBeInTheDocument()
-    expect(
-      within(latest)
-        .getByText(/Pengeluaran/)
-        .closest('p'),
-    ).toHaveTextContent('−Rp25.000')
+    expect(within(latest).getByText(/Pengeluaran/).parentElement).toHaveTextContent('−Rp25.000')
 
     const [stored] = await context.db.transactions.toArray()
     expect(stored).toMatchObject({ name: 'Kopi', amount: 25_000, type: 'expense' })

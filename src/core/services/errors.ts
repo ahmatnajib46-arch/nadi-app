@@ -24,6 +24,28 @@ export class TransactionBeforeOpeningDateError extends ValidationError {
   }
 }
 
+/** Transaksi sudah melewati masa penyimpanan Sampah (30 hari) sehingga tidak dapat dipulihkan. */
+export class TrashExpiredError extends Error {
+  readonly id: string
+
+  constructor(id: string) {
+    super('Batas pemulihan 30 hari sudah lewat; transaksi ini tidak dapat dipulihkan.')
+    this.name = 'TrashExpiredError'
+    this.id = id
+  }
+}
+
+/** Pemulihan hanya berlaku untuk transaksi yang berada di Sampah. */
+export class TransactionNotDeletedError extends Error {
+  readonly id: string
+
+  constructor(id: string) {
+    super('Transaksi ini tidak berada di Sampah.')
+    this.name = 'TransactionNotDeletedError'
+    this.id = id
+  }
+}
+
 /**
  * Catatan: sengaja TIDAK bernama `NotFoundError`. Dexie memetakan error ber-`name`
  * seperti itu (nama DOMException IndexedDB) menjadi `DexieError`, sehingga error domain

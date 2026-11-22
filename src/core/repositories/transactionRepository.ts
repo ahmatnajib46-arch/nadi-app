@@ -28,6 +28,16 @@ export class TransactionRepository {
     await this.db.transactions.put(transaction)
   }
 
+  /** Transaksi di Sampah yang `deletedAt`-nya SEBELUM `cutoff` (tepat di `cutoff` tidak ikut). */
+  listDeletedBefore(cutoff: Date): Promise<Transaction[]> {
+    return this.db.transactions.where('deletedAt').below(cutoff).toArray()
+  }
+
+  /** Menghapus permanen record berdasarkan id. Hanya untuk pembersihan Sampah. */
+  async deleteByIds(ids: string[]): Promise<void> {
+    await this.db.transactions.bulkDelete(ids)
+  }
+
   /** Terbaru di atas: tanggal transaksi menurun, lalu waktu dibuat menurun. */
   async list(options: ListTransactionsOptions = {}): Promise<Transaction[]> {
     const rows = await this.db.transactions.toArray()

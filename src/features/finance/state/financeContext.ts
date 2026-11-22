@@ -7,8 +7,10 @@ import type {
   PeriodRange,
   PeriodSummary,
   SaveOpeningBalanceInput,
+  TrashItem,
+  UpdateTransactionInput,
 } from '@/core/services'
-import type { Category, FinancialProfile, Transaction } from '@/types/finance'
+import type { AuditLog, Category, FinancialProfile, Transaction } from '@/types/finance'
 
 import type { FormError } from '../lib/errors'
 
@@ -20,6 +22,8 @@ export type FinanceData = {
   month: { range: PeriodRange; summary: PeriodSummary }
   /** Transaksi aktif, terbaru di atas. */
   transactions: Transaction[]
+  /** Transaksi di Sampah (terbaru dihapus di atas), lengkap dengan batas pemulihan 30 hari. */
+  trash: TrashItem[]
   /** Semua kategori (termasuk tidak aktif) agar riwayat dapat menampilkan namanya. */
   categories: Category[]
 }
@@ -32,12 +36,22 @@ export type FinanceState =
 
 export type ActionResult = { ok: true } | ({ ok: false } & FormError)
 
+export type HistoryResult = { ok: true; logs: AuditLog[] } | ({ ok: false } & FormError)
+
 export type FinanceContextValue = {
   state: FinanceState
   /** Menyimpan saldo awal lewat service, lalu memuat ulang data. */
   saveOpeningBalance: (input: SaveOpeningBalanceInput) => Promise<ActionResult>
   /** Menyimpan transaksi lewat service, lalu memuat ulang data. Tidak berhasil sebelum service sukses. */
   createTransaction: (input: CreateTransactionInput) => Promise<ActionResult>
+  /** Memperbarui transaksi yang sama (bukan record baru) lewat service. */
+  updateTransaction: (id: string, input: UpdateTransactionInput) => Promise<ActionResult>
+  /** Soft delete: transaksi masuk Sampah dan keluar dari saldo/ringkasan. */
+  deleteTransaction: (id: string) => Promise<ActionResult>
+  /** Memulihkan dari Sampah (maksimal 30 hari sejak dihapus; dicek di service). */
+  restoreTransaction: (id: string) => Promise<ActionResult>
+  /** Log audit transaksi (perubahan, hapus, pulihkan) untuk Detail Lengkap, terlama di atas. */
+  loadTransactionHistory: (id: string) => Promise<HistoryResult>
   /** Transaksi aktif yang mirip dengan kandidat (hanya untuk peringatan). Gagal = daftar kosong. */
   findDuplicates: (candidate: DuplicateCandidate) => Promise<Transaction[]>
   reload: () => Promise<void>

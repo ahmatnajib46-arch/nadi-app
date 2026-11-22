@@ -8,6 +8,8 @@ import { SECONDARY_BUTTON_CLASS } from './components/FormField'
 import { HistoryPanel } from './components/HistoryPanel'
 import { HomePanel } from './components/HomePanel'
 import { OpeningBalanceSetup } from './components/OpeningBalanceSetup'
+import { TransactionDetailSheet } from './components/TransactionDetailSheet'
+import { TransactionFullDetailSheet } from './components/TransactionFullDetailSheet'
 import { TransactionSheet } from './components/TransactionSheet'
 import { useFinance } from './state/financeContext'
 
@@ -17,28 +19,48 @@ const PANEL_COPY: Record<FinanceTabId, { title: string; subtitle: string }> = {
   finance: { title: 'Keuangan', subtitle: 'Riwayat seluruh catatan keuanganmu.' },
 }
 
+/** Sheet yang sedang terbuka: catat baru, detail transaksi, atau edit transaksi. */
+type Overlay =
+  | { kind: 'none' }
+  | { kind: 'create' }
+  | { kind: 'detail'; id: string }
+  | { kind: 'full'; id: string }
+  | { kind: 'edit'; id: string }
+
 /**
- * Wajah Keuangan: setup saldo awal (first-run), Beranda, Scan (placeholder), dan Riwayat.
- * Semua data berasal dari service lewat `useFinance`; komponen ini tidak menyentuh database.
+ * Wajah Keuangan: setup saldo awal (first-run), Beranda, Scan (placeholder), dan Riwayat
+ * (termasuk Sampah). Semua data berasal dari service lewat `useFinance`; komponen ini tidak
+ * menyentuh database.
  */
 export function FinanceFace() {
-  const { state, createTransaction, findDuplicates, reload } = useFinance()
+  const {
+    state,
+    createTransaction,
+    updateTransaction,
+    deleteTransaction,
+    restoreTransaction,
+    loadTransactionHistory,
+    findDuplicates,
+    reload,
+  } = useFinance()
   const [activeTab, setActiveTab] = useState<FinanceTabId>('home')
-  const [sheetOpen, setSheetOpen] = useState(false)
+  const [overlay, setOverlay] = useState<Overlay>({ kind: 'none' })
   const triggerRef = useRef<HTMLElement | null>(null)
   const copy = PANEL_COPY[activeTab]
 
-  const openSheet = useCallback(() => {
+  const open = useCallback((next: Overlay) => {
     triggerRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null
-    setSheetOpen(true)
+    setOverlay(next)
   }, [])
 
-  const closeSheet = useCallback(() => {
-    setSheetOpen(false)
-    // Mengembalikan fokus ke tombol yang membuka sheet.
+  const closeOverlay = useCallback(() => {
+    setOverlay({ kind: 'none' })
+    // Mengembalikan fokus ke elemen yang membuka sheet.
     window.setTimeout(() => triggerRef.current?.focus(), 0)
   }, [])
+
+  const openCreate = useCallback(() => open({ kind: 'create' }), [open])
 
   let content: ReactNode
   if (activeTab === 'scan') {
@@ -77,13 +99,75 @@ export function FinanceFace() {
     content = (
       <HomePanel
         data={state}
-        onRecord={openSheet}
+        onRecord={openCreate}
         onOpenScan={() => setActiveTab('scan')}
         onOpenHistory={() => setActiveTab('finance')}
+        onSelect={(transaction) => open({ kind: 'detail', id: transaction.id })}
       />
     )
   } else {
-    content = <HistoryPanel data={state} onRecord={openSheet} />
+    content = (
+      <HistoryPanel
+        data={state}
+        onRecord={openCreate}
+        onSelect={(transaction) => open({ kind: 'detail', id: transaction.id })}
+        onRestore={restoreTransaction}
+      />
+    )
+  }
+
+  // Sheet dibangun dari data terkini; transaksi yang sudah tidak aktif menutup sheet-nya.
+  let sheet: ReactNode = null
+  if (state.status === 'ready') {
+    if (overlay.kind === 'create') {
+      sheet = (
+        <TransactionSheet
+          profile={state.profile}
+          categories={state.categories}
+          onSubmit={createTransaction}
+          findDuplicates={findDuplicates}
+          onClose={closeOverlay}
+        />
+      )
+    } else if (overlay.kind === 'detail' || overlay.kind === 'full' || overlay.kind === 'edit') {
+      const transaction = state.transactions.find((row) => row.id === overlay.id)
+      if (transaction && overlay.kind === 'full') {
+        sheet = (
+          <TransactionFullDetailSheet
+            transaction={transaction}
+            categories={state.categories}
+            profile={state.profile}
+            loadHistory={loadTransactionHistory}
+            onBack={() => setOverlay({ kind: 'detail', id: transaction.id })}
+            onClose={closeOverlay}
+          />
+        )
+      } else if (transaction && overlay.kind === 'detail') {
+        sheet = (
+          <TransactionDetailSheet
+            transaction={transaction}
+            category={state.categories.find((category) => category.id === transaction.categoryId)}
+            profile={state.profile}
+            onEdit={() => setOverlay({ kind: 'edit', id: transaction.id })}
+            onShowFull={() => setOverlay({ kind: 'full', id: transaction.id })}
+            onDelete={() => deleteTransaction(transaction.id)}
+            onClose={closeOverlay}
+          />
+        )
+      } else if (transaction && overlay.kind === 'edit') {
+        sheet = (
+          <TransactionSheet
+            key={transaction.id}
+            editing={transaction}
+            profile={state.profile}
+            categories={state.categories}
+            onSubmit={(input) => updateTransaction(transaction.id, input)}
+            findDuplicates={findDuplicates}
+            onClose={closeOverlay}
+          />
+        )
+      }
+    }
   }
 
   return (
@@ -107,15 +191,7 @@ export function FinanceFace() {
 
       <FinanceBottomNavigation activeTab={activeTab} onChange={setActiveTab} />
 
-      {sheetOpen && state.status === 'ready' ? (
-        <TransactionSheet
-          profile={state.profile}
-          categories={state.categories}
-          onSubmit={createTransaction}
-          findDuplicates={findDuplicates}
-          onClose={closeSheet}
-        />
-      ) : null}
+      {sheet}
     </div>
   )
 }

@@ -70,7 +70,11 @@ export type FinancialProfile = {
 
 export type AuditEntityType = 'financial_profile' | 'transaction'
 export type AuditAction =
-  'opening_balance_set' | 'opening_balance_changed' | 'transaction_updated' | 'transaction_deleted'
+  | 'opening_balance_set'
+  | 'opening_balance_changed'
+  | 'transaction_updated'
+  | 'transaction_deleted'
+  | 'transaction_restored'
 
 export type AuditLog = {
   id: string

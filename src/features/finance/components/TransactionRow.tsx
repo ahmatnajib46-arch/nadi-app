@@ -9,6 +9,8 @@ type TransactionRowProps = {
   meta: string
   /** false = sebelum tanggal mulai pencatatan sehingga tidak masuk saldo. */
   counted?: boolean
+  /** Jika diberikan, baris dapat ditekan (membuka detail transaksi). */
+  onSelect?: () => void
 }
 
 /**
@@ -20,26 +22,29 @@ export function TransactionRow({
   category,
   meta,
   counted = true,
+  onSelect,
 }: TransactionRowProps) {
   const isIncome = transaction.type === 'income'
   const categoryName = category?.name ?? 'Tanpa kategori'
 
-  return (
-    <li className="flex items-center gap-3 py-3">
+  const content = (
+    <>
       <span
         aria-hidden="true"
         className="grid size-10 shrink-0 place-items-center rounded-full border border-soft-white/10 bg-soft-white/5 text-sm font-semibold uppercase text-soft-white/80"
       >
         {categoryName.charAt(0)}
       </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-soft-white">{transaction.name}</p>
-        <p className="truncate text-xs text-muted-sage">
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium text-soft-white">
+          {transaction.name}
+        </span>
+        <span className="block truncate text-xs text-muted-sage">
           {categoryName} · {meta}
           {counted ? '' : ' · tidak dihitung ke saldo'}
-        </p>
-      </div>
-      <p
+        </span>
+      </span>
+      <span
         className={cn(
           'shrink-0 text-sm font-semibold tabular-nums',
           isIncome ? 'text-soft-mint' : 'text-soft-white',
@@ -48,7 +53,23 @@ export function TransactionRow({
         <span className="sr-only">{isIncome ? 'Pemasukan ' : 'Pengeluaran '}</span>
         {isIncome ? '+' : '−'}
         {formatRupiah(transaction.amount)}
-      </p>
+      </span>
+    </>
+  )
+
+  return (
+    <li>
+      {onSelect ? (
+        <button
+          type="button"
+          onClick={onSelect}
+          className="flex w-full items-center gap-3 rounded-card py-3 text-left transition-colors duration-200 hover:bg-soft-white/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-soft-mint"
+        >
+          {content}
+        </button>
+      ) : (
+        <div className="flex items-center gap-3 py-3">{content}</div>
+      )}
     </li>
   )
 }

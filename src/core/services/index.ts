@@ -35,8 +35,11 @@ export {
 export * from './errors'
 export { FinancialProfileService, type SaveOpeningBalanceInput } from './financialProfileService'
 export {
+  TRASH_RETENTION_DAYS,
+  TRASH_RETENTION_MS,
   TransactionService,
   type CreateTransactionInput,
+  type TrashItem,
   type UpdateTransactionInput,
 } from './transactionService'
 

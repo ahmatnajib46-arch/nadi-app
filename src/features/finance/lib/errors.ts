@@ -3,6 +3,8 @@ import {
   FinancialProfileNotSetError,
   RecordNotFoundError,
   TransactionBeforeOpeningDateError,
+  TransactionNotDeletedError,
+  TrashExpiredError,
   ValidationError,
 } from '@/core/services'
 
@@ -45,7 +47,12 @@ export function describeServiceError(error: unknown, fallback = GENERIC_SAVE_ERR
   if (error instanceof FinancialProfileNotSetError) {
     return { message: 'Atur saldo awal terlebih dahulu sebelum mencatat transaksi.' }
   }
-  if (error instanceof ConfirmationRequiredError || error instanceof RecordNotFoundError) {
+  if (
+    error instanceof ConfirmationRequiredError ||
+    error instanceof RecordNotFoundError ||
+    error instanceof TrashExpiredError ||
+    error instanceof TransactionNotDeletedError
+  ) {
     return { message: error.message }
   }
 

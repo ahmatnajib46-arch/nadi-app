@@ -5,6 +5,7 @@ import type {
   DuplicateCandidate,
   FinanceServices,
   SaveOpeningBalanceInput,
+  UpdateTransactionInput,
 } from '@/core/services'
 import { getMonthRangeInTimeZone } from '@/shared/utils/timezone'
 
@@ -14,6 +15,7 @@ import {
   type ActionResult,
   type FinanceContextValue,
   type FinanceState,
+  type HistoryResult,
 } from './financeContext'
 
 type FinanceProviderProps = {
@@ -43,10 +45,11 @@ export function FinanceProvider({ services, children }: FinanceProviderProps) {
       }
 
       const range = getMonthRangeInTimeZone(new Date(), profile.timezone)
-      const [balance, summary, transactions, categories] = await Promise.all([
+      const [balance, summary, transactions, trash, categories] = await Promise.all([
         services.balance.getBalance(),
         services.balance.getPeriodSummary(range),
         services.transactions.listTransactions(),
+        services.transactions.listTrash(),
         services.categories.listCategories({ includeInactive: true }),
       ])
 
@@ -57,6 +60,7 @@ export function FinanceProvider({ services, children }: FinanceProviderProps) {
           balance,
           month: { range, summary },
           transactions,
+          trash,
           categories,
         })
       }
@@ -66,13 +70,40 @@ export function FinanceProvider({ services, children }: FinanceProviderProps) {
     }
   }, [services])
 
+  /**
+   * Pembersihan Sampah (Blueprint 8.6): menghapus permanen transaksi yang lewat 30 hari.
+   * Kegagalan tidak boleh menghalangi aplikasi; hasilnya true jika ada yang terhapus.
+   */
+  const purgeExpiredTrash = useCallback(async (): Promise<boolean> => {
+    try {
+      const { purgedIds } = await services.transactions.purgeExpiredTrash()
+      return purgedIds.length > 0
+    } catch (error) {
+      console.error('[Finance] Gagal membersihkan Sampah:', error)
+      return false
+    }
+  }, [services])
+
   useEffect(() => {
-    void load()
+    let active = true
+
+    // Dibersihkan saat aplikasi dibuka, lalu data dimuat dari database yang sudah bersih.
+    void purgeExpiredTrash().then(() => (active ? load() : undefined))
+
+    // Dan setiap aplikasi kembali aktif (PWA yang dibiarkan terbuka berhari-hari).
+    const handleVisibility = () => {
+      if (document.visibilityState !== 'visible') return
+      void purgeExpiredTrash().then((purged) => (purged && active ? load() : undefined))
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+
     return () => {
+      active = false
+      document.removeEventListener('visibilitychange', handleVisibility)
       // Membatalkan hasil muat yang masih berjalan saat unmount/ganti service.
       loadCounter.current += 1
     }
-  }, [load])
+  }, [load, purgeExpiredTrash])
 
   /** Satu penulisan pada satu waktu: mencegah double submission di lapisan state. */
   const runWrite = useCallback(
@@ -105,6 +136,19 @@ export function FinanceProvider({ services, children }: FinanceProviderProps) {
         runWrite(() => services.profile.saveOpeningBalance(input)),
       createTransaction: (input: CreateTransactionInput) =>
         runWrite(() => services.transactions.createTransaction(input)),
+      updateTransaction: (id: string, input: UpdateTransactionInput) =>
+        runWrite(() => services.transactions.updateTransaction(id, input)),
+      deleteTransaction: (id: string) =>
+        runWrite(() => services.transactions.softDeleteTransaction(id)),
+      restoreTransaction: (id: string) =>
+        runWrite(() => services.transactions.restoreTransaction(id)),
+      loadTransactionHistory: async (id: string): Promise<HistoryResult> => {
+        try {
+          return { ok: true, logs: await services.transactions.listTransactionHistory(id) }
+        } catch (error) {
+          return { ok: false, ...describeServiceError(error, GENERIC_LOAD_ERROR) }
+        }
+      },
       findDuplicates: async (candidate: DuplicateCandidate) => {
         try {
           return await services.transactions.findPossibleDuplicates(candidate)

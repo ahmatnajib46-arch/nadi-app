@@ -7,12 +7,20 @@ import type {
 } from '@/core/repositories/transactionRepository'
 import { generateId } from '@/shared/utils/id'
 import { findPossibleDuplicates, type DuplicateCandidate } from './duplicateDetection'
-import type { AuditAction, Transaction, TransactionSource, TransactionType } from '@/types/finance'
+import type {
+  AuditAction,
+  AuditLog,
+  Transaction,
+  TransactionSource,
+  TransactionType,
+} from '@/types/finance'
 
 import {
   FinancialProfileNotSetError,
   RecordNotFoundError,
   TransactionBeforeOpeningDateError,
+  TransactionNotDeletedError,
+  TrashExpiredError,
   ValidationError,
 } from './errors'
 import type { ServiceOptions, TransactionRunner } from './types'
@@ -36,6 +44,22 @@ export type CreateTransactionInput = {
   /** Default `manual`. */
   source?: TransactionSource
   receiptId?: string
+}
+
+/**
+ * Masa penyimpanan Sampah (PRD 7.4, Blueprint 8.6): transaksi yang dihapus dapat dipulihkan
+ * selama 30 hari × 24 jam sejak `deletedAt` (batas tepat 30 hari masih boleh; lewat satu
+ * milidetik sudah tidak). Setelah itu transaksi dihapus permanen oleh `purgeExpiredTrash`.
+ */
+export const TRASH_RETENTION_DAYS = 30
+export const TRASH_RETENTION_MS = TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000
+
+export type TrashItem = {
+  transaction: Transaction
+  /** Batas akhir pemulihan (deletedAt + 30 hari). */
+  restorableUntil: Date
+  /** false jika masa 30 hari sudah lewat. */
+  isRestorable: boolean
 }
 
 /** Field yang boleh diubah. `notes` kosong menghapus catatan. */
@@ -214,8 +238,8 @@ export class TransactionService {
   }
 
   /**
-   * Soft delete: mengisi `deletedAt` sehingga transaksi keluar dari perhitungan saldo.
-   * Data tidak dihapus permanen (retensi Trash 30 hari dikerjakan di sprint berikutnya).
+   * Soft delete: mengisi `deletedAt` sehingga transaksi keluar dari perhitungan saldo dan
+   * ringkasan. Data tidak dihapus permanen; dapat dipulihkan selama 30 hari (`restoreTransaction`).
    */
   async softDeleteTransaction(id: string): Promise<Transaction> {
     const now = this.now()
@@ -228,6 +252,103 @@ export class TransactionService {
       await this.writeAudit('transaction_deleted', id, now, undefined, { deletedAt: now })
       return deleted
     })
+  }
+
+  /**
+   * Memulihkan transaksi dari Sampah menjadi aktif (record yang sama; `deletedAt` dihapus)
+   * sehingga ikut dihitung lagi dalam saldo dan ringkasan. Hanya boleh dalam 30 hari sejak
+   * penghapusan. Perubahan dan audit ditulis atomik.
+   *
+   * @throws RecordNotFoundError jika transaksi tidak ada.
+   * @throws TransactionNotDeletedError jika transaksi masih aktif.
+   * @throws TrashExpiredError jika masa 30 hari sudah lewat.
+   */
+  async restoreTransaction(id: string): Promise<Transaction> {
+    const now = this.now()
+
+    return this.runInTransaction(async () => {
+      const existing = await this.transactions.getById(id)
+      if (!existing) throw new RecordNotFoundError('Transaksi', id)
+      if (!existing.deletedAt) throw new TransactionNotDeletedError(id)
+      if (now.getTime() - existing.deletedAt.getTime() > TRASH_RETENTION_MS) {
+        throw new TrashExpiredError(id)
+      }
+
+      const restored: Transaction = { ...existing, updatedAt: now }
+      delete restored.deletedAt
+
+      await this.transactions.save(restored)
+      await this.writeAudit(
+        'transaction_restored',
+        id,
+        now,
+        { deletedAt: existing.deletedAt },
+        { deletedAt: null },
+      )
+      return restored
+    })
+  }
+
+  /**
+   * Transaksi di Sampah (terbaru dihapus di atas) beserta batas pemulihannya. Yang sudah
+   * lewat 30 hari ditandai `isRestorable: false`.
+   */
+  async listTrash(): Promise<TrashItem[]> {
+    const now = this.now().getTime()
+    const rows = await this.transactions.list({ includeDeleted: true })
+
+    return rows
+      .filter((row): row is Transaction & { deletedAt: Date } => row.deletedAt !== undefined)
+      .sort((a, b) => b.deletedAt.getTime() - a.deletedAt.getTime())
+      .map((transaction) => {
+        const restorableUntil = new Date(transaction.deletedAt.getTime() + TRASH_RETENTION_MS)
+        return {
+          transaction,
+          restorableUntil,
+          isRestorable: now <= restorableUntil.getTime(),
+        }
+      })
+  }
+
+  /**
+   * Menghapus PERMANEN transaksi di Sampah yang sudah lewat 30 hari sejak `deletedAt`
+   * (PRD 7.4, Blueprint 8.6), beserta seluruh log audit transaksi itu, dalam satu transaksi
+   * database atomik.
+   *
+   * - Batas sama dengan `restoreTransaction`: tepat 30 hari belum dihapus, lewat satu
+   *   milidetik dihapus. Transaksi aktif dan yang masih dalam masa pemulihan tidak tersentuh.
+   * - Aman dipanggil berulang (idempoten) dan hanya bergantung pada `deletedAt` dan jam saat
+   *   ini, sehingga data lama yang masuk lagi (mis. dari pemulihan backup) ikut dibersihkan
+   *   pada panggilan berikutnya. Pemulihan backup WAJIB memanggil ini sesudahnya.
+   * - Log audit dihapus bersama transaksinya agar tidak tersisa nama/nominal transaksi yang
+   *   sudah dihapus permanen dan tidak ada log yatim.
+   */
+  async purgeExpiredTrash(): Promise<{ purgedIds: string[] }> {
+    const cutoff = new Date(this.now().getTime() - TRASH_RETENTION_MS)
+
+    return this.runInTransaction(async () => {
+      const expired = await this.transactions.listDeletedBefore(cutoff)
+      if (expired.length === 0) return { purgedIds: [] }
+
+      const purgedIds = expired.map((transaction) => transaction.id)
+      for (const id of purgedIds) {
+        await this.auditLogs.deleteByEntity('transaction', id)
+      }
+      await this.transactions.deleteByIds(purgedIds)
+      return { purgedIds }
+    })
+  }
+
+  /**
+   * Riwayat perubahan satu transaksi dari log audit yang sudah ada (terlama di atas):
+   * perubahan, penghapusan, dan pemulihan. Pembuatan tidak diaudit; waktunya ada di `createdAt`.
+   *
+   * @throws RecordNotFoundError jika transaksi tidak ada.
+   */
+  async listTransactionHistory(id: string): Promise<AuditLog[]> {
+    const existing = await this.transactions.getById(id)
+    if (!existing) throw new RecordNotFoundError('Transaksi', id)
+    return this.auditLogs.listByEntity('transaction', id)
   }
 
   private async requireActive(id: string): Promise<Transaction> {

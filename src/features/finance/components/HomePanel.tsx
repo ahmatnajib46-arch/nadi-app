@@ -1,6 +1,7 @@
 import { formatRupiah } from '@/shared/utils/currency'
 import { formatMonthYear, formatShortDate, formatTime } from '@/shared/utils/dateFormat'
 import { cn } from '@/shared/utils/cn'
+import type { Transaction } from '@/types/finance'
 
 import type { FinanceData } from '../state/financeContext'
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from './FormField'
@@ -11,6 +12,8 @@ type HomePanelProps = {
   onRecord: () => void
   onOpenScan: () => void
   onOpenHistory: () => void
+  /** Menekan transaksi terbaru membuka detail (edit/hapus). */
+  onSelect: (transaction: Transaction) => void
 }
 
 function signedRupiah(amount: number): string {
@@ -19,7 +22,7 @@ function signedRupiah(amount: number): string {
 }
 
 /** Beranda Finance: saldo, aksi utama, ringkasan bulan berjalan, dan transaksi terbaru. */
-export function HomePanel({ data, onRecord, onOpenScan, onOpenHistory }: HomePanelProps) {
+export function HomePanel({ data, onRecord, onOpenScan, onOpenHistory, onSelect }: HomePanelProps) {
   const { profile, balance, month, transactions, categories } = data
   const latest = transactions[0]
   const latestCategory = latest ? categories.find((c) => c.id === latest.categoryId) : undefined
@@ -121,6 +124,7 @@ export function HomePanel({ data, onRecord, onOpenScan, onOpenHistory }: HomePan
               transaction={latest}
               category={latestCategory}
               meta={`${formatShortDate(latest.transactionDate, zone)}, ${formatTime(latest.transactionDate, zone)}`}
+              onSelect={() => onSelect(latest)}
             />
           </ul>
         ) : (
