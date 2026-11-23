@@ -5,14 +5,9 @@ NADI ("Your Personal Management Space") adalah PWA personal dengan tiga ruang: K
 ## Sumber kebenaran
 
 - `docs/` adalah sumber kebenaran: PRD, Technical Specification, Implementation Blueprint. Jangan mengubahnya tanpa persetujuan.
+- Pengecualian: `docs/progress.md` dan `docs/decisions.md` adalah catatan kerja; perbarui sesuai alur kerja di bawah.
 - Baca hanya bagian dokumen yang relevan dengan tugas, bukan seluruh dokumen.
 - Jika dokumen saling bertentangan atau keputusan belum final (mis. cloud backup provider, OCR provider, enkripsi data lokal, hosting, autentikasi backup), jangan putuskan sendiri: hentikan, catat sebagai keputusan terbuka, dan tanyakan.
-
-## Status
-
-- Sprint 0 (scaffold) dan Sprint 1 (shell: navigasi global, swipe, header adaptif, placeholder Muka 2/3) selesai. Sprint 2 (database) belum dimulai.
-- Terpasang hanya: React 19, TypeScript ~5.9, Vite, Tailwind v4, Zustand, Vitest + RTL, ESLint, Prettier.
-- Belum ada dan jangan diasumsikan ada: Dexie, Zod, vite-plugin-pwa, Supabase, Capacitor, Playwright, router, `.env.example`.
 
 ## Arsitektur
 
@@ -51,3 +46,10 @@ NADI ("Your Personal Management Space") adalah PWA personal dengan tiga ruang: K
 ## Komunikasi
 
 - Akhiri setiap tugas dengan ringkasan singkat dalam bahasa Indonesia.
+
+## Alur kerja (Omega Lite)
+
+- Kamu adalah asisten coding yang efisien.
+- Selalu patuhi aturan plugin Ponytail: tulis kode sesingkat dan sesederhana mungkin.
+- Sebelum memulai tugas baru, selalu baca `docs/progress.md`.
+- Setelah menyelesaikan satu fitur, perbarui `docs/progress.md` dengan status terbaru.
