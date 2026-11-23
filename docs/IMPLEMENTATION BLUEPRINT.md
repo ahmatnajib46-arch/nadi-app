@@ -25,8 +25,9 @@ Pengembangan fitur dimulai dari Muka 1 — Keuangan.
 | State management   | Zustand                        |
 | Schema validation  | Zod                            |
 | PWA                | vite-plugin-pwa                |
-| Cloud backup       | Supabase                       |
-| Encryption         | Web Crypto API                 |
+| Cloud backup       | Supabase (Auth Email OTP + Storage privat) |
+| Supabase client    | @supabase/supabase-js (disetujui; dipasang pada tahap T4) |
+| Encryption         | Web Crypto API (envelope encryption, lihat 9.2) |
 | Native packaging   | Capacitor                      |
 | Testing            | Vitest + React Testing Library |
 | End-to-end testing | Playwright                     |
@@ -155,6 +156,7 @@ Tabel V1:
 4. receipts  
 5. auditLogs  
 6. backupMetadata  
+Catatan keputusan backup: data lokal untuk backup terdiri dari `backup_metadata`, `backup_keys`, dan `restore_snapshots` (migrasi berversi). Ketiganya, beserta `security_credentials`, tidak pernah masuk payload backup dan tidak disentuh restore. Lihat Technical Specification bagian 9.5.  
 ## 4.2 Transaction Schema  
 ```
 interface Transaction {
@@ -407,7 +409,7 @@ Fitur:
 * Restore.  
 * Permanent deletion setelah 30 hari.  
 * Pembersihan dilakukan saat aplikasi aktif dan dapat mengakses database.  
-* Pastikan transaksi yang sudah dihapus tidak ikut backup aktif sebagai transaksi yang dapat dihitung.  
+* Transaksi di Sampah ikut backup dengan `deletedAt` dipertahankan sehingga tetap tidak dihitung dalam saldo. Setelah restore, pembersihan Sampah dijalankan untuk transaksi yang sudah melewati 30 hari.  
    
 ⸻  
    
@@ -418,16 +420,21 @@ Fitur:
 * Gunakan mekanisme verifikasi yang aman.  
 * Auto-lock setelah 1 menit di background.  
 * PIN menjadi fallback jika biometrik tidak tersedia.  
+* Jika PIN aktif, PIN wajib untuk restore dan rotasi Recovery Key.  
 ## 9.2 Backup Encryption  
 Backup harus dienkripsi sebelum dikirim ke Supabase.  
-Rekomendasi desain:  
+Desain (diputuskan Product Owner):  
 * AES-256-GCM untuk enkripsi data.  
 * Kunci enkripsi 256-bit.  
 * Nonce unik untuk setiap operasi enkripsi.  
 * Material kunci tidak disimpan bersama backup dalam bentuk plaintext.  
 * PIN tidak digunakan langsung sebagai encryption key.  
-Pilihan pengelolaan kunci yang direkomendasikan untuk dirancang lebih lanjut adalah backup recovery passphrase atau recovery key terpisah.  
+* Envelope encryption: Recovery Key acak 256-bit; HKDF-SHA-256 menurunkan KEK per backup; DEK acak baru per backup; AAD mengikat metadata ke ciphertext.  
+* Recovery Key ditampilkan satu kali (pembuatan atau rotasi) dan harus dikonfirmasi sebelum backup aktif.  
+* Rotasi: backup dengan key baru harus berhasil dan terverifikasi sebelum backup dengan key lama dihapus.  
+Pengelolaan kunci: Recovery Key 256-bit terpisah (bukan passphrase). Detail teknis: Technical Specification bagian 9.3.  
 Kehilangan kunci pemulihan dapat membuat backup tidak dapat dibuka. Karena itu, proses pemulihan kunci harus diuji sebelum fitur backup dirilis.  
+Pemulihan kunci diuji melalui konfirmasi Recovery Key sebelum backup aktif dan melalui uji restore lintas perangkat sebelum rilis.  
 ## 9.3 Security Boundary  
 Penting:  
 PIN pada PWA bukan jaminan bahwa data IndexedDB tidak dapat diakses oleh orang yang memiliki akses teknis ke perangkat dan browser.  
@@ -439,7 +446,7 @@ Jangan mengklaim aplikasi memiliki enkripsi end-to-end untuk seluruh data sebelu
 ## 10. SUPABASE IMPLEMENTATION  
 Supabase digunakan khusus untuk backup dan restore.  
 Tidak digunakan sebagai database transaksi utama.  
-Rancangan awal:  
+Rancangan (diputuskan Product Owner; verifikasi pelaksanaan masih OPEN):  
 **Storage**  
 Private bucket:  
 ```
@@ -461,6 +468,10 @@ Field konseptual:
 * created_at  
 * file_size  
 * encryption_version  
+* sha256 (ciphertext)  
+* db_schema_version  
+* app_version  
+* kid (identitas Recovery Key)  
 **Security**  
 * Aktifkan Row Level Security.  
 * Pengguna hanya boleh mengakses backup miliknya.  
@@ -468,7 +479,9 @@ Field konseptual:
 * Jangan pernah menaruh Supabase service role key di frontend.  
 * Gunakan environment variables untuk konfigurasi publik yang memang aman diekspos.  
 * Batasi akses file melalui policy dan mekanisme autentikasi yang sesuai.  
-Sebelum implementasi backup, tentukan mekanisme identitas pengguna dan pemulihan akun. Jangan mengasumsikan bahwa data lokal otomatis dapat dipulihkan hanya dengan login.  
+* Autentikasi: Email OTP. Objek disimpan di `{user_id}/{backupId}.nadi` tanpa overwrite. Cloud menyimpan 7 backup sukses terbaru.  
+* Perubahan konfigurasi Supabase (project, bucket, RLS, migrasi SQL, template email, SMTP) memerlukan izin eksplisit dan belum dilakukan.  
+Identitas pengguna: Email OTP. Login saja tidak cukup untuk membuka backup; pembukaan backup bergantung pada Recovery Key. Pemulihan PIN yang lupa tetap OPEN dan dirancang bersama sistem backup.  
    
 ⸻  
    
@@ -496,8 +509,8 @@ Prioritas pengujian:
 4. Soft delete dan restore.  
 5. Database migration.  
 6. Duplicate detection.  
-7. Backup encryption/decryption.  
-8. Restore validation.  
+7. Backup encryption/decryption (termasuk uji manipulasi dan Recovery Key).  
+8. Restore validation (atomik, safety snapshot, `security_credentials` tidak tersentuh).  
 9. Offline functionality.  
 10. Global navigation.  
 Gunakan end-to-end test untuk alur:  
@@ -585,6 +598,7 @@ Output: fitur tambahan Muka 1.
 * Offline testing.  
 * Security review.  
 * PWA installation testing.  
+* Tahapan pelaksanaan T0 sampai T7 (Technical Specification bagian 9.10).  
 Output: aplikasi siap untuk penggunaan personal sehari-hari.  
 ## Sprint 7 — Release  
 * Deploy.  

@@ -7,7 +7,8 @@ NADI ("Your Personal Management Space") adalah PWA personal dengan tiga ruang: K
 - `docs/` adalah sumber kebenaran: PRD, Technical Specification, Implementation Blueprint. Jangan mengubahnya tanpa persetujuan.
 - Pengecualian: `docs/progress.md` dan `docs/decisions.md` adalah catatan kerja; perbarui sesuai alur kerja di bawah.
 - Baca hanya bagian dokumen yang relevan dengan tugas, bukan seluruh dokumen.
-- Jika dokumen saling bertentangan atau keputusan belum final (mis. cloud backup provider, OCR provider, enkripsi data lokal, hosting, autentikasi backup), jangan putuskan sendiri: hentikan, catat sebagai keputusan terbuka, dan tanyakan.
+- Jika dokumen saling bertentangan atau keputusan belum final (mis. OCR provider, enkripsi data lokal, hosting, provider SMTP), jangan putuskan sendiri: hentikan, catat sebagai keputusan terbuka, dan tanyakan.
+- Sudah diputuskan: cloud backup provider (Supabase) dan autentikasi backup (Email OTP). Rincian ada di `docs/TECHNICAL SPECIFICATION.md` bagian 9 dan `docs/progress.md`.
 
 ## Arsitektur
 

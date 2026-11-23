@@ -313,6 +313,7 @@ Transaksi masuk ke tempat sampah dan tidak langsung dihapus permanen.
 Pengguna dapat memulihkan transaksi selama masa penyimpanan 30 hari.  
 Setelah 30 hari, sistem dapat menghapus transaksi secara permanen.  
 Penghapusan permanen harus konsisten dengan kebijakan backup dan retensi data.  
+Transaksi di Sampah ikut dalam backup dengan `deletedAt` dipertahankan sehingga tetap tidak dihitung dalam saldo. Setelah pemulihan backup, transaksi di Sampah yang sudah melewati 30 hari dihapus permanen oleh pembersihan Sampah.  
    
 ⸻  
    
@@ -402,6 +403,7 @@ Default:
 * PIN menjadi fallback ketika biometrik gagal.  
 * Pengguna dapat mengaktifkan atau menonaktifkan keamanan.  
 * Aplikasi terkunci otomatis setelah 1 menit berada di background.  
+* Jika PIN aktif, PIN wajib dimasukkan untuk memulihkan backup dan untuk membuat Recovery Key baru (rotasi).  
 ## 9.5 Backup dan Pemulihan  
 Strategi: Hybrid Local + Cloud, dengan pendekatan Local-First.  
 Ketentuan:  
@@ -412,6 +414,14 @@ Ketentuan:
 * Backup harus terenkripsi.  
 * Tampilkan status backup terakhir.  
 * Jika gagal, berikan notifikasi dan lakukan retry.  
+* Penyedia cloud: Supabase. Cloud hanya berfungsi sebagai backup.  
+* Autentikasi: Email OTP. Login hanya diminta saat mengaktifkan backup atau memulihkan backup; penggunaan aplikasi sehari-hari tidak memerlukan login.  
+* Enkripsi: envelope encryption dengan Recovery Key 256-bit. Kunci tidak pernah dikirim ke cloud. Detail teknis ada di Technical Specification bagian 9.  
+* Recovery Key ditampilkan satu kali saat dibuat atau diganti dan harus dikonfirmasi pengguna sebelum backup aktif.  
+* Jika Recovery Key dan perangkat sama-sama hilang, backup tidak dapat dibuka dan tidak dapat dipulihkan oleh siapa pun, termasuk pengembang. Pengguna harus diberi tahu hal ini sebelum mengaktifkan backup.  
+* Backup memuat transaksi (termasuk yang berada di Sampah dengan `deletedAt`), kategori, saldo awal, dan riwayat perubahan. Pengaturan keamanan seperti PIN tidak pernah ikut backup.  
+* Cloud menyimpan 7 backup sukses terbaru. Backup lama dihapus hanya setelah backup baru berhasil diverifikasi.  
+* Recovery Key dapat diganti (rotasi). Backup dengan key baru harus berhasil dan terverifikasi sebelum backup dengan key lama dihapus.  
 Pemulihan:  
 1. Tampilkan daftar atau informasi backup yang tersedia.  
 2. Tampilkan tanggal backup.  
@@ -419,6 +429,14 @@ Pemulihan:
 4. Minta konfirmasi.  
 5. Lakukan pemulihan.  
 6. Verifikasi integritas data.  
+Ketentuan pemulihan:  
+* Pemulihan bersifat replace-all: transaksi, kategori, saldo awal, dan riwayat perubahan di perangkat diganti seluruhnya oleh isi backup.  
+* Backup divalidasi penuh (versi, integritas, struktur, dan relasi data) sebelum ada data lokal yang diubah.  
+* Backup pengaman (safety snapshot) dibuat dan disimpan terenkripsi di perangkat selama 7 hari. Jika backup pengaman gagal dibuat, pemulihan dibatalkan. Pengguna dapat membatalkan pemulihan dengan memulihkan dari backup pengaman.  
+* Pemulihan berjalan sebagai satu operasi atomik: jika gagal, data lokal tidak berubah.  
+* Setelah pemulihan, jumlah data dan saldo diverifikasi terhadap backup.  
+* PIN dan pengaturan keamanan perangkat tidak diubah oleh pemulihan.  
+* Pemulihan di perangkat baru memerlukan login Email OTP dan Recovery Key.  
 Sinkronisasi real-time antarperangkat tidak termasuk V1.  
 ## 9.6 Informasi Penyimpanan  
 Menampilkan:  
@@ -533,6 +551,7 @@ Perubahan saldo awal perlu memiliki catatan audit.
 * backup_size  
 * cloud_reference  
 * created_at  
+Struktur final data backup lokal dan cloud ditetapkan di Technical Specification bagian 9.5.  
 ## 12.6 Audit Log  
 Digunakan untuk perubahan penting, seperti:  
 * Perubahan saldo awal.  
@@ -558,6 +577,7 @@ Digunakan untuk perubahan penting, seperti:
 * Pemulihan harus memiliki mekanisme pengamanan.  
 ## 13.3 Security  
 * Backup terenkripsi.  
+* Kunci enkripsi backup tidak pernah dikirim ke cloud.  
 * PIN tidak disimpan dalam bentuk teks biasa.  
 * Gunakan mekanisme penyimpanan kredensial yang aman.  
 * Foto nota dan data transaksi tidak boleh dibagikan tanpa tindakan pengguna.  
@@ -607,11 +627,14 @@ V1 dianggap memenuhi kebutuhan produk ketika:
 12. Tidak ada hasil OCR yang disimpan tanpa konfirmasi.  
 13. Aplikasi dapat digunakan untuk fungsi inti secara offline.  
 14. Backup manual dan otomatis dapat berjalan.  
-15. Pemulihan backup memerlukan konfirmasi.  
+15. Pemulihan backup memerlukan konfirmasi dan, jika PIN aktif, PIN.  
 16. PIN dan biometrik berfungsi sesuai pengaturan.  
 17. Ekspor CSV dan PDF menghasilkan file yang valid.  
 18. Tidak ada perubahan saldo akibat transaksi ganda yang tidak disengaja.  
 19. Seluruh fitur utama konsisten dengan design system.  
+20. Backup tidak aktif sebelum Recovery Key dikonfirmasi.  
+21. Pemulihan backup yang gagal tidak meninggalkan data lokal dalam keadaan setengah terisi.  
+22. Pemulihan backup tidak mengubah atau menghapus pengaturan PIN.  
    
 ⸻  
    
@@ -666,10 +689,10 @@ Keputusan berikut belum ditetapkan dan tidak boleh diasumsikan secara sembaranga
 1. Framework dan bahasa pemrograman.  
 2. Platform target dan strategi distribusi.  
 3. Database lokal.  
-4. Cloud storage dan backup provider.  
+4. Cloud storage dan backup provider. **(Diputuskan: Supabase. Hal pelaksanaan yang masih terbuka dicatat di Technical Specification bagian 9.11.)**  
 5. OCR engine/provider.  
 6. Arsitektur aplikasi.  
-7. Sistem autentikasi dan enkripsi backup.  
+7. Sistem autentikasi dan enkripsi backup. **(Diputuskan: Email OTP dan envelope encryption; lihat Technical Specification bagian 9.)**  
 8. Struktur folder dan modularisasi.  
 9. Mekanisme migrasi database.  
 10. Strategi pengujian otomatis.  
