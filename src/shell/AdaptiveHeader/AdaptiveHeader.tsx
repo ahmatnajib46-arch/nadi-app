@@ -15,6 +15,7 @@ const COMPACT_HEIGHT = '3.5rem'
  */
 export function AdaptiveHeader() {
   const activeFace = useUiStore((state) => state.activeFace)
+  const openProfile = useUiStore((state) => state.openProfile)
   const [isExpanded, setIsExpanded] = useState(true)
   const greeting = getGreeting()
 
@@ -54,6 +55,8 @@ export function AdaptiveHeader() {
         <button
           type="button"
           aria-label="Buka profil"
+          aria-haspopup="dialog"
+          onClick={openProfile}
           className="grid size-10 shrink-0 place-items-center rounded-full border border-soft-white/10 bg-soft-white/5 text-soft-white/80 transition-colors duration-200 hover:border-soft-mint/30 hover:text-soft-mint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-soft-mint"
         >
           <Icon name="user" className="size-5" />

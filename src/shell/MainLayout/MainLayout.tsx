@@ -2,6 +2,7 @@ import type { ComponentType, CSSProperties, KeyboardEvent } from 'react'
 
 import { DailyProgressFace } from '@/features/daily-progress/DailyProgressFace'
 import { FinanceFace } from '@/features/finance/FinanceFace'
+import { ProfileScreen } from '@/features/finance/settings/ProfileScreen'
 import { ProjectsFace } from '@/features/projects/ProjectsFace'
 import { FACES, LAST_FACE_INDEX, type FaceId } from '@/shared/constants/faces'
 import { usePrefersReducedMotion } from '@/shared/hooks/usePrefersReducedMotion'
@@ -21,6 +22,7 @@ const TRACK_TRANSITION = 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)'
 
 export function MainLayout() {
   const activeFace = useUiStore((state) => state.activeFace)
+  const isProfileOpen = useUiStore((state) => state.isProfileOpen)
   const setActiveFace = useUiStore((state) => state.setActiveFace)
   const goToNext = useUiStore((state) => state.goToNext)
   const goToPrev = useUiStore((state) => state.goToPrev)
@@ -87,6 +89,8 @@ export function MainLayout() {
             })}
           </div>
         </main>
+
+        {isProfileOpen ? <ProfileScreen /> : null}
       </div>
     </div>
   )

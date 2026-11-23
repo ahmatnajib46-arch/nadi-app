@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import type {
+  CreateCategoryInput,
   CreateTransactionInput,
   DuplicateCandidate,
   FinanceServices,
   SaveOpeningBalanceInput,
+  UpdateCategoryInput,
   UpdateTransactionInput,
 } from '@/core/services'
 import { getMonthRangeInTimeZone } from '@/shared/utils/timezone'
@@ -142,6 +144,12 @@ export function FinanceProvider({ services, children }: FinanceProviderProps) {
         runWrite(() => services.transactions.softDeleteTransaction(id)),
       restoreTransaction: (id: string) =>
         runWrite(() => services.transactions.restoreTransaction(id)),
+      createCategory: (input: CreateCategoryInput) =>
+        runWrite(() => services.categories.createCategory(input)),
+      updateCategory: (id: string, changes: UpdateCategoryInput) =>
+        runWrite(() => services.categories.updateCategory(id, changes)),
+      setCategoryActive: (id: string, isActive: boolean) =>
+        runWrite(() => services.categories.setCategoryActive(id, isActive)),
       loadTransactionHistory: async (id: string): Promise<HistoryResult> => {
         try {
           return { ok: true, logs: await services.transactions.listTransactionHistory(id) }

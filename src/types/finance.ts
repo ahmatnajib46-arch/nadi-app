@@ -15,6 +15,15 @@ export type TransactionSource = 'manual' | 'receipt_scan'
 export const TRANSACTION_TYPES: readonly TransactionType[] = ['income', 'expense']
 export const TRANSACTION_SOURCES: readonly TransactionSource[] = ['manual', 'receipt_scan']
 
+/**
+ * Kategori cadangan ("Lainnya") per jenis, dikenali lewat ID tetap, bukan namanya, sehingga
+ * tetap berfungsi walau pengguna mengganti namanya. ID sama dengan seed kategori bawaan.
+ */
+export const FALLBACK_CATEGORY_IDS: Record<TransactionType, string> = {
+  income: '4c2c2ed7-48a8-4277-a456-393a996995f7',
+  expense: '5e3a21df-4e7a-4aaf-9820-0f20a2eb00cd',
+}
+
 export type Transaction = {
   id: string
   name: string

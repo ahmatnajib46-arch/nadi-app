@@ -299,6 +299,85 @@ describe('Penentuan kategori', () => {
     expect(result.isComplete).toBe(false)
   })
 
+  describe('kategori cadangan dikenali lewat ID, bukan nama', () => {
+    const withFallback = (change: (category: Category) => Category | null) =>
+      categories.flatMap((category) => {
+        if (category.name !== 'Lainnya') return [category]
+        const next = change(category)
+        return next ? [next] : []
+      })
+
+    it('Lainnya diganti nama: tetap menjadi cadangan dengan nama barunya', () => {
+      const renamed = withFallback((category) => ({ ...category, name: 'Serba-serbi' }))
+
+      const result = parse('beli pijat 100rb', { categories: renamed })
+
+      expect(result.category).toMatchObject({ name: 'Serba-serbi', type: 'expense' })
+      expect(result.categorySource).toBe('fallback')
+      expect(result.isComplete).toBe(true)
+      expect(suggestCategory('kopi', 'income', renamed).category?.name).toBe('Serba-serbi')
+    })
+
+    it('Lainnya yang diganti nama tidak dicocokkan sebagai nama kategori biasa', () => {
+      const renamed = withFallback((category) => ({ ...category, name: 'Pijat' }))
+
+      const result = parse('beli pijat 100rb', { categories: renamed })
+
+      expect(result.categorySource).toBe('fallback')
+    })
+
+    it('Lainnya dinonaktifkan: tidak dipakai, kategori kosong dan pengguna diminta memilih', () => {
+      const inactive = withFallback((category) => ({ ...category, isActive: false }))
+
+      const result = parse('beli pijat 100rb', { categories: inactive })
+
+      expect(result.category).toBeNull()
+      expect(result.categorySource).toBe('none')
+      expect(result.issues).toContainEqual({ code: 'category-missing' })
+      expect(result.isComplete).toBe(false)
+      expect(suggestCategory('pijat', 'expense', inactive).category).toBeNull()
+    })
+
+    it('Lainnya tidak tersedia: kategori kosong dan pengguna diminta memilih', () => {
+      const missing = withFallback(() => null)
+
+      const result = parse('dapat rejeki 100rb', { categories: missing })
+
+      expect(result.category).toBeNull()
+      expect(result.issues).toContainEqual({ code: 'category-missing' })
+    })
+
+    it('kategori buatan pengguna bernama "Lainnya" bukan cadangan', () => {
+      const custom: Category = {
+        id: 'custom-lainnya',
+        name: 'Lainnya',
+        type: 'expense',
+        icon: 'x',
+        isDefault: false,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      }
+      const renamedDefault = withFallback((category) => ({ ...category, name: 'Serba-serbi' }))
+      const onlyCustom = [
+        ...renamedDefault.filter((category) => category.name !== 'Serba-serbi'),
+        custom,
+      ]
+
+      const result = parse('beli pijat 100rb', { categories: onlyCustom })
+
+      expect(result.category).toBeNull()
+    })
+
+    it('kategori nonaktif tidak pernah dipilih, termasuk lewat nama atau kata kunci', () => {
+      const inactive = categories.map((category) => ({ ...category, isActive: false }))
+
+      for (const text of ['beli kopi 25rb', 'dapat gaji 5jt', 'beli pijat 100rb']) {
+        expect(parse(text, { categories: inactive }).category).toBeNull()
+      }
+    })
+  })
+
   it('suggestCategory mengikuti jenis yang dipilih pengguna', () => {
     expect(suggestCategory('gaji', 'income', categories).category?.name).toBe('Gaji')
     expect(suggestCategory('kopi', 'income', categories).category?.name).toBe('Lainnya')

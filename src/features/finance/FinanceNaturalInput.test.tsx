@@ -320,6 +320,43 @@ describe('Input ambigu atau tidak lengkap', () => {
     ).toBeInTheDocument()
   })
 
+  it('Lainnya diganti nama: tetap menjadi cadangan dan catatan memakai nama barunya', async () => {
+    const user = userEvent.setup()
+    const context = await withProfile()
+    const other = await findCategory(context.db, 'Lainnya', 'expense')
+    await context.services.categories.updateCategory(other.id, { name: 'Serba-serbi' })
+    renderApp(context)
+    await openSheet(user)
+
+    await writeTransaction(user, 'Beli pijat 100rb')
+
+    expect(field('Kategori')).toHaveDisplayValue('Serba-serbi')
+    expect(within(getDialog()).getByText(/dipakai “Serba-serbi”/)).toBeInTheDocument()
+  })
+
+  it('Lainnya dinonaktifkan: kategori dikosongkan dan pengguna diminta memilih, lalu bisa disimpan', async () => {
+    const user = userEvent.setup()
+    const context = await withProfile()
+    const other = await findCategory(context.db, 'Lainnya', 'expense')
+    await context.services.categories.setCategoryActive(other.id, false)
+    renderApp(context)
+    await openSheet(user)
+
+    await writeTransaction(user, 'Beli pijat 100rb')
+
+    expect(field('Kategori')).toHaveDisplayValue('Pilih kategori')
+    expect(screen.getByTestId('parse-guidance')).toHaveTextContent(/Kategori belum dipilih/)
+    expect(within(getDialog()).queryByRole('option', { name: 'Lainnya' })).not.toBeInTheDocument()
+
+    await user.selectOptions(field('Kategori'), 'Belanja')
+    await save(user)
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    const stored = await context.db.transactions.toArray()
+    expect(stored).toHaveLength(1)
+    expect(stored[0].categoryId).toBe((await findCategory(context.db, 'Belanja', 'expense')).id)
+  })
+
   it('Enter tidak menyimpan dan tidak menambah baris baru', async () => {
     const user = userEvent.setup()
     const context = await withProfile()

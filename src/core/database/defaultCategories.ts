@@ -1,4 +1,4 @@
-import type { Category } from '@/types/finance'
+import { FALLBACK_CATEGORY_IDS, type Category } from '@/types/finance'
 
 export type DefaultCategorySeed = Pick<Category, 'id' | 'name' | 'type' | 'icon'>
 
@@ -23,7 +23,7 @@ export const DEFAULT_CATEGORY_SEEDS: readonly DefaultCategorySeed[] = [
   },
   { id: '5f9c5dc2-e1df-4e53-8bdc-cf9eb7aea3d2', name: 'Hadiah', type: 'income', icon: 'gift' },
   {
-    id: '4c2c2ed7-48a8-4277-a456-393a996995f7',
+    id: FALLBACK_CATEGORY_IDS.income,
     name: 'Lainnya',
     type: 'income',
     icon: 'circle-ellipsis',
@@ -61,7 +61,7 @@ export const DEFAULT_CATEGORY_SEEDS: readonly DefaultCategorySeed[] = [
     icon: 'graduation-cap',
   },
   {
-    id: '5e3a21df-4e7a-4aaf-9820-0f20a2eb00cd',
+    id: FALLBACK_CATEGORY_IDS.expense,
     name: 'Lainnya',
     type: 'expense',
     icon: 'circle-ellipsis',

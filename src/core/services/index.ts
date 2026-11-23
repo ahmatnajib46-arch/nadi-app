@@ -18,7 +18,13 @@ export {
   type PeriodRange,
   type PeriodSummary,
 } from './balanceService'
-export { CategoryService, type ListCategoriesOptions } from './categoryService'
+export {
+  CATEGORY_NAME_MAX_LENGTH,
+  CategoryService,
+  type CreateCategoryInput,
+  type ListCategoriesOptions,
+  type UpdateCategoryInput,
+} from './categoryService'
 export {
   areNamesSimilar,
   findPossibleDuplicates,
@@ -85,6 +91,6 @@ export function createFinanceServices(
       ...options,
     }),
     balance: new BalanceService({ profiles, transactions }),
-    categories: new CategoryService({ categories }),
+    categories: new CategoryService({ categories, runInTransaction, ...options }),
   }
 }

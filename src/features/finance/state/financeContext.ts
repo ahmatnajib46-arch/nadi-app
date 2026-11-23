@@ -2,12 +2,14 @@ import { createContext, useContext } from 'react'
 
 import type {
   BalanceSummary,
+  CreateCategoryInput,
   CreateTransactionInput,
   DuplicateCandidate,
   PeriodRange,
   PeriodSummary,
   SaveOpeningBalanceInput,
   TrashItem,
+  UpdateCategoryInput,
   UpdateTransactionInput,
 } from '@/core/services'
 import type { AuditLog, Category, FinancialProfile, Transaction } from '@/types/finance'
@@ -54,6 +56,12 @@ export type FinanceContextValue = {
   loadTransactionHistory: (id: string) => Promise<HistoryResult>
   /** Transaksi aktif yang mirip dengan kandidat (hanya untuk peringatan). Gagal = daftar kosong. */
   findDuplicates: (candidate: DuplicateCandidate) => Promise<Transaction[]>
+  /** Kategori baru (aktif) lewat service; nama unik per jenis. */
+  createCategory: (input: CreateCategoryInput) => Promise<ActionResult>
+  /** Mengubah nama/ikon kategori. Jenisnya tidak dapat diubah. */
+  updateCategory: (id: string, changes: UpdateCategoryInput) => Promise<ActionResult>
+  /** Kategori tidak dihapus, hanya dinonaktifkan atau diaktifkan kembali. */
+  setCategoryActive: (id: string, isActive: boolean) => Promise<ActionResult>
   reload: () => Promise<void>
 }
 

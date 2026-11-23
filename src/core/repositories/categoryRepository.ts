@@ -20,4 +20,8 @@ export class CategoryRepository {
 
     return rows.sort((a, b) => a.name.localeCompare(b.name, 'id'))
   }
+
+  async save(category: Category): Promise<void> {
+    await this.db.categories.put(category)
+  }
 }

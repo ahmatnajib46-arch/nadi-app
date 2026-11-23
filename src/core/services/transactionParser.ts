@@ -4,7 +4,7 @@ import {
   zonedTimeToInstant,
   type CalendarDate,
 } from '@/shared/utils/timezone'
-import type { Category, TransactionType } from '@/types/finance'
+import { FALLBACK_CATEGORY_IDS, type Category, type TransactionType } from '@/types/finance'
 
 /**
  * Parser transaksi bahasa sehari-hari (PRD 4.4 dan 5.3): rule-based, lokal, offline, tanpa
@@ -35,7 +35,7 @@ export type ParseIssue =
   | { code: 'amount-multiple'; candidates: number[] }
   | { code: 'type-ambiguous' }
   | { code: 'name-missing' }
-  /** Jenis diketahui tetapi tidak ada kategori yang cocok maupun kategori Lainnya. */
+  /** Jenis diketahui tetapi tidak ada kategori yang cocok maupun kategori cadangan aktif. */
   | { code: 'category-missing' }
 
 export type CategorySource = 'name' | 'keyword' | 'fallback' | 'none'
@@ -62,8 +62,6 @@ export type ParsedTransaction = {
 }
 
 // ---------- Kamus ----------
-
-const FALLBACK_CATEGORY_NAME = 'lainnya'
 
 /** Kata kerja/penanda eksplisit jenis transaksi (lebih kuat daripada kata kunci kategori). */
 const INCOME_WORDS = [
@@ -649,13 +647,16 @@ type Hint = { category: Category; via: 'name' | 'keyword'; index: number }
 const sameName = (category: Category, name: string) =>
   category.name.trim().toLowerCase() === name.toLowerCase()
 
+/** Kategori cadangan dikenali lewat ID, bukan nama (nama dapat diganti pengguna). */
+const isFallback = (category: Category) => category.id === FALLBACK_CATEGORY_IDS[category.type]
+
 function collectHints(lower: string, categories: readonly Category[]): Hint[] {
   const hints: Hint[] = []
   const active = categories.filter((category) => category.isActive)
 
   for (const category of active) {
     const name = category.name.trim()
-    if (name === '' || sameName(category, FALLBACK_CATEGORY_NAME)) continue
+    if (name === '' || isFallback(category)) continue
     const match = phraseRegex(name).exec(lower)
     if (match) hints.push({ category, via: 'name', index: match.index })
   }
@@ -696,8 +697,7 @@ function pickCategory(
   if (candidates.length > 0) return { category: candidates[0].category, source: candidates[0].via }
 
   const fallback = categories.find(
-    (category) =>
-      category.isActive && category.type === type && sameName(category, FALLBACK_CATEGORY_NAME),
+    (category) => category.isActive && category.type === type && isFallback(category),
   )
   return fallback ? { category: fallback, source: 'fallback' } : { category: null, source: 'none' }
 }
