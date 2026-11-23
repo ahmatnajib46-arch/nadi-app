@@ -15,6 +15,7 @@ import type { Transaction } from '@/types/finance'
 
 import { buildHistoryGroups } from '../lib/history'
 import type { ActionResult, FinanceData } from '../state/financeContext'
+import { ExportPanel } from './ExportPanel'
 import { PRIMARY_BUTTON_CLASS } from './FormField'
 import { HistoryFilterBar } from './HistoryFilterBar'
 import { HistorySummary } from './HistorySummary'
@@ -105,6 +106,10 @@ export function HistoryPanel({ data, onRecord, onSelect, onRestore }: HistoryPan
 
       {view === 'history' && hasTransactions && summary ? (
         <HistorySummary summary={summary} />
+      ) : null}
+
+      {view === 'history' && hasTransactions ? (
+        <ExportPanel filter={filter} periodValid={periodValid} />
       ) : null}
 
       {view === 'history' && hasTransactions && periodValid && groups.length === 0 ? (

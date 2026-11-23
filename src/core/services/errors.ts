@@ -71,6 +71,14 @@ export class FinancialProfileNotSetError extends Error {
   }
 }
 
+/** Tidak ada transaksi pada cakupan ekspor yang dipilih (berkas kosong tidak dibuat). */
+export class NothingToExportError extends Error {
+  constructor() {
+    super('Tidak ada transaksi untuk diekspor pada pilihan ini.')
+    this.name = 'NothingToExportError'
+  }
+}
+
 /** Perubahan saldo awal yang sudah ada wajib dikonfirmasi (PRD aturan bisnis 14). */
 export class ConfirmationRequiredError extends Error {
   constructor(message = 'Perubahan saldo awal memerlukan konfirmasi.') {

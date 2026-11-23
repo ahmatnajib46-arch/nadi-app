@@ -5,6 +5,8 @@ import type {
   CreateCategoryInput,
   CreateTransactionInput,
   DuplicateCandidate,
+  ExportScope,
+  HistoryPeriod,
   PeriodRange,
   PeriodSummary,
   SaveOpeningBalanceInput,
@@ -38,6 +40,12 @@ export type FinanceState =
 
 export type ActionResult = { ok: true } | ({ ok: false } & FormError)
 
+export type ExportRequest =
+  { format: 'csv'; scope: ExportScope } | { format: 'pdf'; period: HistoryPeriod }
+
+export type ExportResult =
+  { ok: true; filename: string; notice?: string } | ({ ok: false } & FormError)
+
 export type HistoryResult = { ok: true; logs: AuditLog[] } | ({ ok: false } & FormError)
 
 export type FinanceContextValue = {
@@ -56,6 +64,8 @@ export type FinanceContextValue = {
   loadTransactionHistory: (id: string) => Promise<HistoryResult>
   /** Transaksi aktif yang mirip dengan kandidat (hanya untuk peringatan). Gagal = daftar kosong. */
   findDuplicates: (candidate: DuplicateCandidate) => Promise<Transaction[]>
+  /** Membuat dan menyimpan berkas CSV/PDF lewat service. Tidak mengubah data Finance. */
+  exportFile: (request: ExportRequest) => Promise<ExportResult>
   /** Kategori baru (aktif) lewat service; nama unik per jenis. */
   createCategory: (input: CreateCategoryInput) => Promise<ActionResult>
   /** Mengubah nama/ikon kategori. Jenisnya tidak dapat diubah. */

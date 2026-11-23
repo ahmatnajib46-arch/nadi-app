@@ -21,6 +21,16 @@ export function formatShortDate(instant: Date, timeZone: string): string {
   }).format(instant)
 }
 
+/** Format tanggal PRD 9.3. Contoh: `12/01/2026` */
+export function formatNumericDate(instant: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(instant)
+}
+
 /** Contoh: `Januari 2026` */
 export function formatMonthYear(instant: Date, timeZone: string): string {
   return new Intl.DateTimeFormat('id-ID', { timeZone, month: 'long', year: 'numeric' }).format(

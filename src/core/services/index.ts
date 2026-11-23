@@ -4,8 +4,11 @@ import { CategoryRepository } from '@/core/repositories/categoryRepository'
 import { FinancialProfileRepository } from '@/core/repositories/financialProfileRepository'
 import { TransactionRepository } from '@/core/repositories/transactionRepository'
 
+import { saveFileInBrowser, type FileSaver } from '@/core/platform/file/fileSaver'
+
 import { BalanceService } from './balanceService'
 import { CategoryService } from './categoryService'
+import { ExportService } from './exportService'
 import { FinancialProfileService } from './financialProfileService'
 import { TransactionService } from './transactionService'
 import type { ServiceOptions } from './types'
@@ -49,6 +52,7 @@ export {
   type ParseIssue,
 } from './transactionParser'
 export * from './errors'
+export { ExportService, type ExportScope } from './exportService'
 export { FinancialProfileService, type SaveOpeningBalanceInput } from './financialProfileService'
 export {
   TRASH_RETENTION_DAYS,
@@ -64,7 +68,11 @@ export type FinanceServices = {
   transactions: TransactionService
   balance: BalanceService
   categories: CategoryService
+  exports: ExportService
 }
+
+/** Opsi rakit: `saveFile` mengganti adapter penyimpanan berkas (default: unduhan peramban). */
+export type FinanceServiceOptions = ServiceOptions & { saveFile?: FileSaver }
 
 /**
  * Titik rakit (composition root) layanan Finance: satu-satunya tempat repository dan
@@ -72,7 +80,7 @@ export type FinanceServices = {
  */
 export function createFinanceServices(
   db: NadiDatabase = getDatabase(),
-  options: ServiceOptions = {},
+  { saveFile = saveFileInBrowser, ...options }: FinanceServiceOptions = {},
 ): FinanceServices {
   const profiles = new FinancialProfileRepository(db)
   const transactions = new TransactionRepository(db)
@@ -80,17 +88,28 @@ export function createFinanceServices(
   const auditLogs = new AuditLogRepository(db)
   const runInTransaction = <T>(work: () => Promise<T>) => db.runInTransaction(work)
 
+  const profile = new FinancialProfileService({ profiles, auditLogs, runInTransaction, ...options })
+  const transactionService = new TransactionService({
+    transactions,
+    categories,
+    profiles,
+    auditLogs,
+    runInTransaction,
+    ...options,
+  })
+  const categoryService = new CategoryService({ categories, runInTransaction, ...options })
+
   return {
-    profile: new FinancialProfileService({ profiles, auditLogs, runInTransaction, ...options }),
-    transactions: new TransactionService({
-      transactions,
-      categories,
-      profiles,
-      auditLogs,
-      runInTransaction,
+    profile,
+    transactions: transactionService,
+    balance: new BalanceService({ profiles, transactions }),
+    categories: categoryService,
+    exports: new ExportService({
+      profile,
+      transactions: transactionService,
+      categories: categoryService,
+      saveFile,
       ...options,
     }),
-    balance: new BalanceService({ profiles, transactions }),
-    categories: new CategoryService({ categories, runInTransaction, ...options }),
   }
 }

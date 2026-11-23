@@ -1,6 +1,7 @@
 import {
   ConfirmationRequiredError,
   FinancialProfileNotSetError,
+  NothingToExportError,
   RecordNotFoundError,
   TransactionBeforeOpeningDateError,
   TransactionNotDeletedError,
@@ -21,6 +22,7 @@ const FIELD_MESSAGES: Record<string, FormError> = {
   type: { message: 'Jenis transaksi tidak valid.' },
   transactionDate: { field: 'date', message: 'Tanggal transaksi tidak valid.' },
   date: { field: 'date', message: 'Tanggal tidak valid.' },
+  period: { message: 'Periode tidak valid. Periksa tanggal mulai dan akhir.' },
   timezone: { field: 'timezone', message: 'Zona waktu tidak valid.' },
   notes: { field: 'notes', message: 'Catatan tidak valid.' },
 }
@@ -28,6 +30,10 @@ const FIELD_MESSAGES: Record<string, FormError> = {
 /** Pesan umum saat penyimpanan gagal tanpa penyebab yang dapat dijelaskan ke pengguna. */
 export const GENERIC_SAVE_ERROR =
   'Data belum tersimpan karena terjadi kesalahan. Periksa penyimpanan peramban lalu coba lagi.'
+
+/** Pesan umum saat berkas ekspor gagal dibuat atau disimpan. */
+export const GENERIC_EXPORT_ERROR =
+  'Berkas belum dapat dibuat atau disimpan karena terjadi kesalahan. Coba lagi.'
 
 /** Pesan umum saat data gagal dimuat. */
 export const GENERIC_LOAD_ERROR =
@@ -49,6 +55,7 @@ export function describeServiceError(error: unknown, fallback = GENERIC_SAVE_ERR
   }
   if (
     error instanceof ConfirmationRequiredError ||
+    error instanceof NothingToExportError ||
     error instanceof RecordNotFoundError ||
     error instanceof TrashExpiredError ||
     error instanceof TransactionNotDeletedError

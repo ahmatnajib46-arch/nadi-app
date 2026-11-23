@@ -11,10 +11,12 @@ import type {
 } from '@/core/services'
 import { getMonthRangeInTimeZone } from '@/shared/utils/timezone'
 
-import { describeServiceError, GENERIC_LOAD_ERROR } from '../lib/errors'
+import { describeServiceError, GENERIC_EXPORT_ERROR, GENERIC_LOAD_ERROR } from '../lib/errors'
 import {
   FinanceContext,
   type ActionResult,
+  type ExportRequest,
+  type ExportResult,
   type FinanceContextValue,
   type FinanceState,
   type HistoryResult,
@@ -144,6 +146,17 @@ export function FinanceProvider({ services, children }: FinanceProviderProps) {
         runWrite(() => services.transactions.softDeleteTransaction(id)),
       restoreTransaction: (id: string) =>
         runWrite(() => services.transactions.restoreTransaction(id)),
+      exportFile: async (request: ExportRequest): Promise<ExportResult> => {
+        try {
+          const result =
+            request.format === 'csv'
+              ? await services.exports.exportCsv(request.scope)
+              : await services.exports.exportPdf(request.period)
+          return { ok: true, ...result }
+        } catch (error) {
+          return { ok: false, ...describeServiceError(error, GENERIC_EXPORT_ERROR) }
+        }
+      },
       createCategory: (input: CreateCategoryInput) =>
         runWrite(() => services.categories.createCategory(input)),
       updateCategory: (id: string, changes: UpdateCategoryInput) =>
