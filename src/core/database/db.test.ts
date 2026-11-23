@@ -23,15 +23,16 @@ describe('Inisialisasi database', () => {
     db.close()
   })
 
-  it('membuat keempat tabel Finance pada versi skema terbaru (2)', async () => {
+  it('membuat tabel Finance dan keamanan pada versi skema terbaru', async () => {
     const db = openTestDatabase()
     await db.open()
 
-    expect(db.verno).toBe(2)
+    expect(db.verno).toBe(migrations[migrations.length - 1].version)
     expect(db.tables.map((table) => table.name).sort()).toEqual([
       'audit_logs',
       'categories',
       'financial_profile',
+      'security_credentials',
       'transactions',
     ])
   })
@@ -122,15 +123,17 @@ describe('Migration', () => {
     })
     v1.close()
 
+    // Versi baru selalu setelah migrasi resmi terakhir, apa pun jumlahnya.
+    const next = migrations[migrations.length - 1].version + 1
     const addIndex: SchemaMigration = {
-      version: 3,
+      version: next,
       description: 'Menambah indeks updatedAt pada transactions',
       stores: { transactions: 'id, transactionDate, categoryId, deletedAt, createdAt, updatedAt' },
     }
     const v3 = openTestDatabase({ name, migrations: [...migrations, addIndex] })
     await v3.open()
 
-    expect(v3.verno).toBe(3)
+    expect(v3.verno).toBe(next)
     expect(v3.transactions.schema.idxByName).toHaveProperty('updatedAt')
     expect(await v3.transactions.count()).toBe(1)
     expect((await v3.transactions.toArray())[0]).toMatchObject({ name: 'Kopi', amount: 25_000 })

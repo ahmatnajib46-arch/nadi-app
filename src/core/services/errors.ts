@@ -71,6 +71,22 @@ export class FinancialProfileNotSetError extends Error {
   }
 }
 
+/** PIN belum diatur, sehingga tidak ada yang dapat diverifikasi, diubah, atau dinonaktifkan. */
+export class PinNotSetError extends Error {
+  constructor() {
+    super('PIN belum diatur.')
+    this.name = 'PinNotSetError'
+  }
+}
+
+/** PIN sudah aktif; gunakan ubah PIN. */
+export class PinAlreadySetError extends Error {
+  constructor() {
+    super('PIN sudah aktif. Gunakan ubah PIN.')
+    this.name = 'PinAlreadySetError'
+  }
+}
+
 /** Tidak ada transaksi pada cakupan ekspor yang dipilih (berkas kosong tidak dibuat). */
 export class NothingToExportError extends Error {
   constructor() {

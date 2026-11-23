@@ -6,9 +6,13 @@ import { closeTestDatabases, createFinanceTestContext } from '@/test/testDatabas
 
 import { App } from './App'
 
-/** Merender App dengan service berbasis database uji (bukan IndexedDB peramban). */
-function renderApp() {
-  return render(<App services={createFinanceTestContext().services} />)
+/**
+ * Merender App dengan service berbasis database uji (bukan IndexedDB peramban). Gerbang kunci
+ * membaca status keamanan secara asinkron (gagal tertutup), jadi shell baru tampil setelahnya.
+ */
+async function renderApp() {
+  render(<App services={createFinanceTestContext().services} />)
+  await screen.findByTestId('adaptive-header')
 }
 
 function getGlobalNav() {
@@ -45,8 +49,8 @@ describe('App shell', () => {
     await closeTestDatabases()
   })
 
-  it('menampilkan tiga item navigasi global dan berpindah wajah lewat tap', () => {
-    renderApp()
+  it('menampilkan tiga item navigasi global dan berpindah wajah lewat tap', async () => {
+    await renderApp()
 
     const nav = getGlobalNav()
     expect(within(nav).getByRole('button', { name: 'Keuangan' })).toBeInTheDocument()
@@ -62,8 +66,8 @@ describe('App shell', () => {
     expect(screen.getByRole('heading', { name: 'Project' })).toBeInTheDocument()
   })
 
-  it('menampilkan navigasi bawah hanya pada wajah Keuangan', () => {
-    renderApp()
+  it('menampilkan navigasi bawah hanya pada wajah Keuangan', async () => {
+    await renderApp()
 
     expect(screen.getByRole('navigation', { name: 'Navigasi Keuangan' })).toBeInTheDocument()
 
@@ -74,8 +78,8 @@ describe('App shell', () => {
     expect(screen.queryByRole('navigation', { name: 'Navigasi Keuangan' })).not.toBeInTheDocument()
   })
 
-  it('mengganti panel internal Keuangan lewat navigasi bawah', () => {
-    renderApp()
+  it('mengganti panel internal Keuangan lewat navigasi bawah', async () => {
+    await renderApp()
 
     const bottomNav = screen.getByRole('navigation', { name: 'Navigasi Keuangan' })
 
@@ -87,26 +91,28 @@ describe('App shell', () => {
     expect(screen.getByRole('heading', { name: 'Keuangan' })).toBeInTheDocument()
   })
 
-  it('menampilkan sapaan, menciut setelah ±3 detik, lalu mengembang lagi saat wajah berganti', () => {
+  it('menampilkan sapaan, menciut setelah ±3 detik, lalu mengembang lagi saat wajah berganti', async () => {
+    // Gerbang kunci memuat statusnya lewat IndexedDB (timer asli); timer palsu baru dipasang
+    // sesudah shell tampil, lalu pergantian wajah memulai ulang hitungan 3 detik header.
+    await renderApp()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 
-    renderApp()
-
     const header = screen.getByTestId('adaptive-header')
-    expect(header).toHaveAttribute('data-expanded', 'true')
     expect(screen.getByText(/Selamat (pagi|siang|sore|malam)/)).toBeInTheDocument()
+    clickGlobalFace('Harian')
+    expect(header).toHaveAttribute('data-expanded', 'true')
 
     act(() => {
       vi.advanceTimersByTime(3000)
     })
     expect(header).toHaveAttribute('data-expanded', 'false')
 
-    clickGlobalFace('Harian')
+    clickGlobalFace('Project')
     expect(header).toHaveAttribute('data-expanded', 'true')
   })
 
-  it('berpindah wajah dengan swipe horizontal kiri dan kanan', () => {
-    renderApp()
+  it('berpindah wajah dengan swipe horizontal kiri dan kanan', async () => {
+    await renderApp()
 
     const pager = screen.getByTestId('face-pager')
 
@@ -117,8 +123,8 @@ describe('App shell', () => {
     expect(screen.getByRole('heading', { name: 'Beranda' })).toBeInTheDocument()
   })
 
-  it('tidak berpindah wajah saat geser vertikal', () => {
-    renderApp()
+  it('tidak berpindah wajah saat geser vertikal', async () => {
+    await renderApp()
 
     const pager = screen.getByTestId('face-pager')
 
@@ -127,8 +133,8 @@ describe('App shell', () => {
     expect(screen.getByRole('heading', { name: 'Beranda' })).toBeInTheDocument()
   })
 
-  it('mempertahankan posisi scroll wajah Keuangan saat berpindah wajah', () => {
-    renderApp()
+  it('mempertahankan posisi scroll wajah Keuangan saat berpindah wajah', async () => {
+    await renderApp()
 
     const scrollContainer = screen.getByTestId('face-scroll-finance')
     scrollContainer.scrollTop = 140
@@ -141,8 +147,8 @@ describe('App shell', () => {
     expect(scrollContainer.scrollTop).toBe(140)
   })
 
-  it('mendukung navigasi wajah dengan tombol panah saat fokus di dalam shell', () => {
-    renderApp()
+  it('mendukung navigasi wajah dengan tombol panah saat fokus di dalam shell', async () => {
+    await renderApp()
 
     const financeButton = within(getGlobalNav()).getByRole('button', { name: 'Keuangan' })
     financeButton.focus()

@@ -96,6 +96,9 @@ async function createLegacyV1Database(name: string) {
   return { food, salary, snapshot }
 }
 
+/** Versi skema terbaru; tes tidak boleh mengunci nomor versi tertentu. */
+const LATEST_VERSION = migrations[migrations.length - 1].version
+
 async function openLatest(name: string): Promise<NadiDatabase> {
   const upgraded = openTestDatabase({ name, migrations })
   await upgraded.open()
@@ -109,7 +112,7 @@ describe('Migrasi v2: timezone profil dan ID kategori bawaan', () => {
 
     const db = await openLatest(name)
 
-    expect(db.verno).toBe(2)
+    expect(db.verno).toBe(LATEST_VERSION)
     expect(await db.categories.count()).toBe(snapshot.categoryCount)
     expect(await db.transactions.count()).toBe(snapshot.transactions.length)
     expect(await db.audit_logs.count()).toBe(1)
@@ -240,11 +243,11 @@ describe('Migrasi v2: timezone profil dan ID kategori bawaan', () => {
     expect(await db.categories.count()).toBe(15)
   })
 
-  it('database baru langsung berada di versi 2 dengan ID tetap (upgrade tidak dijalankan)', async () => {
+  it('database baru langsung berada di versi terbaru dengan ID tetap (upgrade tidak dijalankan)', async () => {
     const db = openTestDatabase()
     await db.open()
 
-    expect(db.verno).toBe(2)
+    expect(db.verno).toBe(LATEST_VERSION)
     expect((await db.categories.toArray()).map((category) => category.id).sort()).toEqual(
       DEFAULT_CATEGORY_SEEDS.map((seed) => seed.id).sort(),
     )
@@ -253,7 +256,7 @@ describe('Migrasi v2: timezone profil dan ID kategori bawaan', () => {
 
 describe('Migrasi yang gagal', () => {
   const failingMigration: SchemaMigration = {
-    version: 3,
+    version: LATEST_VERSION + 1,
     description: 'Migrasi uji yang merusak data lalu gagal',
     stores: { transactions: 'id, transactionDate, categoryId, deletedAt, createdAt, updatedAt' },
     async upgrade(transaction) {
@@ -283,7 +286,7 @@ describe('Migrasi yang gagal', () => {
     const after = openTestDatabase({ name, migrations })
     await after.open()
 
-    expect(after.verno).toBe(2)
+    expect(after.verno).toBe(LATEST_VERSION)
     expect(await after.categories.toArray()).toEqual(categoriesBefore)
     expect(await after.transactions.orderBy('id').toArray()).toEqual(transactionsBefore)
     expect(await after.financial_profile.toArray()).toEqual(profileBefore)

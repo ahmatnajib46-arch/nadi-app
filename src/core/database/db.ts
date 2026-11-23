@@ -1,6 +1,7 @@
 import Dexie, { type DexieOptions, type EntityTable } from 'dexie'
 
 import type { AuditLog, Category, FinancialProfile, Transaction } from '@/types/finance'
+import type { PinCredential } from '@/types/security'
 
 import { createDefaultCategories } from './defaultCategories'
 import { assertValidMigrations, migrations, type SchemaMigration } from './migrations'
@@ -18,6 +19,7 @@ export class NadiDatabase extends Dexie {
   declare categories: EntityTable<Category, 'id'>
   declare financial_profile: EntityTable<FinancialProfile, 'id'>
   declare audit_logs: EntityTable<AuditLog, 'id'>
+  declare security_credentials: EntityTable<PinCredential, 'id'>
 
   constructor(
     name: string = DATABASE_NAME,
@@ -46,7 +48,13 @@ export class NadiDatabase extends Dexie {
   runInTransaction<T>(work: () => Promise<T>): Promise<T> {
     return this.transaction(
       'rw',
-      [this.transactions, this.categories, this.financial_profile, this.audit_logs],
+      [
+        this.transactions,
+        this.categories,
+        this.financial_profile,
+        this.audit_logs,
+        this.security_credentials,
+      ],
       work,
     )
   }

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
 
+import { SecuritySettings } from '@/features/security/components/SecuritySettings'
 import { useUiStore } from '@/stores/uiStore'
 
 import { version } from '../../../../package.json'
@@ -127,6 +128,9 @@ export function ProfileScreen() {
               Pengaturan keuangan tersedia setelah saldo awal diatur dan data berhasil dimuat.
             </p>
           )}
+          <Section title="Keamanan">
+            <SecuritySettings />
+          </Section>
           <Section title="Tentang Aplikasi">
             <p className="text-sm text-soft-white">NADI</p>
             <p className="mt-1 text-xs text-muted-sage">Your Personal Management Space</p>

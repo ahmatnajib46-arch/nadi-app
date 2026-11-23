@@ -4,12 +4,15 @@ import { CategoryRepository } from '@/core/repositories/categoryRepository'
 import { FinancialProfileRepository } from '@/core/repositories/financialProfileRepository'
 import { TransactionRepository } from '@/core/repositories/transactionRepository'
 
+import { webPinHasher, type PinHasher } from '@/core/platform/crypto/pinHasher'
 import { saveFileInBrowser, type FileSaver } from '@/core/platform/file/fileSaver'
+import { SecurityRepository } from '@/core/repositories/securityRepository'
 
 import { BalanceService } from './balanceService'
 import { CategoryService } from './categoryService'
 import { ExportService } from './exportService'
 import { FinancialProfileService } from './financialProfileService'
+import { SecurityService } from './securityService'
 import { TransactionService } from './transactionService'
 import type { ServiceOptions } from './types'
 
@@ -53,6 +56,16 @@ export {
 } from './transactionParser'
 export * from './errors'
 export { ExportService, type ExportScope } from './exportService'
+export {
+  AUTO_LOCK_MS,
+  LOCKOUT_STEPS_MS,
+  MAX_FREE_ATTEMPTS,
+  PIN_ITERATIONS,
+  PIN_LENGTH,
+  SecurityService,
+  type SecurityStatus,
+  type VerifyOutcome,
+} from './securityService'
 export { FinancialProfileService, type SaveOpeningBalanceInput } from './financialProfileService'
 export {
   TRASH_RETENTION_DAYS,
@@ -69,10 +82,18 @@ export type FinanceServices = {
   balance: BalanceService
   categories: CategoryService
   exports: ExportService
+  security: SecurityService
 }
 
-/** Opsi rakit: `saveFile` mengganti adapter penyimpanan berkas (default: unduhan peramban). */
-export type FinanceServiceOptions = ServiceOptions & { saveFile?: FileSaver }
+/**
+ * Opsi rakit: `saveFile` mengganti adapter penyimpanan berkas (default: unduhan peramban);
+ * `pinHasher` dan `pinIterations` hanya diganti pada pengujian.
+ */
+export type FinanceServiceOptions = ServiceOptions & {
+  saveFile?: FileSaver
+  pinHasher?: PinHasher
+  pinIterations?: number
+}
 
 /**
  * Titik rakit (composition root) layanan Finance: satu-satunya tempat repository dan
@@ -80,7 +101,12 @@ export type FinanceServiceOptions = ServiceOptions & { saveFile?: FileSaver }
  */
 export function createFinanceServices(
   db: NadiDatabase = getDatabase(),
-  { saveFile = saveFileInBrowser, ...options }: FinanceServiceOptions = {},
+  {
+    saveFile = saveFileInBrowser,
+    pinHasher = webPinHasher,
+    pinIterations,
+    ...options
+  }: FinanceServiceOptions = {},
 ): FinanceServices {
   const profiles = new FinancialProfileRepository(db)
   const transactions = new TransactionRepository(db)
@@ -109,6 +135,13 @@ export function createFinanceServices(
       transactions: transactionService,
       categories: categoryService,
       saveFile,
+      ...options,
+    }),
+    security: new SecurityService({
+      security: new SecurityRepository(db),
+      hasher: pinHasher,
+      runInTransaction,
+      iterations: pinIterations,
       ...options,
     }),
   }
