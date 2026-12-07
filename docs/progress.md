@@ -126,7 +126,7 @@ Detail teknis: Technical Specification bagian 9. Belum ada kode.
 
 ## Langkah berikutnya
 
-1. Rapikan `tsconfig.app.json`, hapus `sample.txt`.
+1. SELESAI (2026-12-07): `baseUrl` dihapus dari `tsconfig.app.json` (tidak diperlukan oleh `paths` sejak TS 4.1), `sample.txt` dihapus. Test 937/937, lint, format, build lulus. Catatan: satu tes gagal sekali lalu lulus di dua run berikutnya (flaky, nama tes belum tercatat; dugaan: tes berbasis waktu/PBKDF2 di bawah beban).
 2. Merge `sprint-2-finance-foundation` ke `main` bila disetujui.
 3. Selesaikan item OPEN: T0 (provider SMTP, izin konfigurasi Supabase) dan OPEN 8 (skema lokal) sebelum T2; putuskan ikon kategori. T2 baru dimulai atas perintah.
 4. Lanjut sesuai Blueprint (Sprint 5: scan nota/OCR).

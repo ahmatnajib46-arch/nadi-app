@@ -9,7 +9,6 @@
     "skipLibCheck": true,
 
     /* Path alias — keep imports stable across features/core/shell */
-    "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"]
     },
